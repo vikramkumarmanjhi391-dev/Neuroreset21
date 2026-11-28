@@ -118,6 +118,8 @@ fun NeuroResetApp() {
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
     val isRehearsalPlaying by viewModel.isRehearsalPlaying.collectAsStateWithLifecycle()
+    val isPreviewPlaying by viewModel.isPreviewPlaying.collectAsStateWithLifecycle()
+    val hindiTtsState by viewModel.hindiTtsState.collectAsStateWithLifecycle()
     val currentParagraph by viewModel.currentRehearsalParagraph.collectAsStateWithLifecycle()
     val rehearsalProgress by viewModel.rehearsalProgress.collectAsStateWithLifecycle()
     val isDimScreenMode by viewModel.isDimScreenMode.collectAsStateWithLifecycle()
@@ -191,6 +193,8 @@ fun NeuroResetApp() {
                             NightProtocolScreen(
                                 uiState = uiState,
                                 isRehearsalPlaying = isRehearsalPlaying,
+                                isPreviewPlaying = isPreviewPlaying,
+                                hindiTtsState = hindiTtsState,
                                 currentParagraphIndex = currentParagraph,
                                 rehearsalProgress = rehearsalProgress,
                                 onUpdateBedtime = { h, m -> viewModel.updateBedtime(h, m) },

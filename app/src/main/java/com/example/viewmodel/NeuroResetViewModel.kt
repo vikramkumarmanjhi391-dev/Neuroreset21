@@ -278,6 +278,8 @@ class NeuroResetViewModel(
         showBanner("Tonight's checklist reset.")
     }
 
+    val hindiTtsState = soundEngine.hindiTtsState
+
     fun toggleRehearsalPlayback() {
         if (_isRehearsalPlaying.value) {
             stopRehearsalPlayback()
@@ -287,7 +289,10 @@ class NeuroResetViewModel(
     }
 
     fun startRehearsalPlayback(enableDimMode: Boolean = false) {
+        // Stop any running preview before starting rehearsal
+        soundEngine.stopGuidedRehearsal()
         _isPreviewPlaying.value = false
+
         if (enableDimMode) {
             _isDimScreenMode.value = true
         }
@@ -304,9 +309,16 @@ class NeuroResetViewModel(
             onProgressUpdate = { progress ->
                 _rehearsalProgress.value = progress
             },
-            onInfoOrError = { message ->
+            onNotice = { noticeMessage ->
+                // Informational notice (e.g., network voice notice) must NOT set _isRehearsalPlaying to false
+                showBanner(noticeMessage)
+            },
+            onError = { errorMessage ->
                 _isRehearsalPlaying.value = false
-                showBanner(message)
+                showBanner(errorMessage)
+            },
+            onCancelled = {
+                _isRehearsalPlaying.value = false
             },
             onComplete = {
                 _isRehearsalPlaying.value = false
@@ -322,16 +334,21 @@ class NeuroResetViewModel(
     }
 
     fun testHindiVoicePreview() {
+        if (_isPreviewPlaying.value) {
+            stopRehearsalPlayback()
+            showBanner("Hindi voice preview stopped.")
+            return
+        }
+        // Stop any running rehearsal before starting preview
+        soundEngine.stopGuidedRehearsal()
         _isRehearsalPlaying.value = false
         _isPreviewPlaying.value = true
+
         soundEngine.playHindiVoicePreview(
             soundEnabled = uiState.value.prefs.soundEnabled,
-            onStarted = { networkInfo ->
-                if (networkInfo != null) {
-                    showBanner(networkInfo)
-                } else {
-                    showBanner("Testing Hindi voice guidance...")
-                }
+            onNotice = { noticeMsg ->
+                // Keep _isPreviewPlaying = true while preview speaks
+                showBanner(noticeMsg)
             },
             onSuccess = { successMsg ->
                 _isPreviewPlaying.value = false
@@ -340,6 +357,9 @@ class NeuroResetViewModel(
             onError = { errorMsg ->
                 _isPreviewPlaying.value = false
                 showBanner(errorMsg)
+            },
+            onCancelled = {
+                _isPreviewPlaying.value = false
             }
         )
     }

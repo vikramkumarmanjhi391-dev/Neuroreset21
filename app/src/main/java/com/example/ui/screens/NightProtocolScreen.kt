@@ -68,6 +68,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.audio.HindiTtsState
+import com.example.audio.VoiceNetworkStatus
 import com.example.data.NeuroscienceConstants
 import com.example.data.RootCausePatchInfo
 import com.example.ui.theme.DarkSlateBorder
@@ -91,6 +93,8 @@ import com.example.viewmodel.NeuroResetViewModel
 fun NightProtocolScreen(
     uiState: DashboardUiState,
     isRehearsalPlaying: Boolean,
+    isPreviewPlaying: Boolean = false,
+    hindiTtsState: HindiTtsState = HindiTtsState.Initializing,
     currentParagraphIndex: Int,
     rehearsalProgress: Float,
     onUpdateBedtime: (Int, Int) -> Unit,
@@ -392,6 +396,8 @@ fun NightProtocolScreen(
             GuidedRehearsalPlayerCard(
                 bedtimeFormatted = bedtimeFormatted,
                 isPlaying = isRehearsalPlaying,
+                isPreviewPlaying = isPreviewPlaying,
+                hindiTtsState = hindiTtsState,
                 currentParagraphIndex = currentParagraphIndex,
                 progress = rehearsalProgress,
                 onTogglePlayStop = onToggleRehearsalPlayback,
@@ -697,6 +703,8 @@ private fun ChecklistStageCard(
 private fun GuidedRehearsalPlayerCard(
     bedtimeFormatted: String,
     isPlaying: Boolean,
+    isPreviewPlaying: Boolean,
+    hindiTtsState: HindiTtsState,
     currentParagraphIndex: Int,
     progress: Float,
     onTogglePlayStop: () -> Unit,
@@ -709,7 +717,7 @@ private fun GuidedRehearsalPlayerCard(
             .fillMaxWidth()
             .testTag("stage_3_rehearsal_card"),
         colors = CardDefaults.cardColors(containerColor = DarkSlateCard),
-        border = BorderStroke(1.dp, if (isPlaying) WarmAmber else DarkSlateBorder),
+        border = BorderStroke(1.dp, if (isPlaying || isPreviewPlaying) WarmAmber else DarkSlateBorder),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(
@@ -768,6 +776,11 @@ private fun GuidedRehearsalPlayerCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = NightTextSecondary
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Voice Status UI Card: Ready / Unavailable / Initializing + Voice Name + Offline / Network Required / Not Verified
+            HindiVoiceStatusPanel(hindiTtsState = hindiTtsState)
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -849,7 +862,7 @@ private fun GuidedRehearsalPlayerCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Clearly visible Test Hindi Voice button
+            // Clearly visible Test Hindi Voice button (toggles stop if preview is currently playing)
             OutlinedButton(
                 onClick = onTestHindiVoice,
                 modifier = Modifier
@@ -857,20 +870,20 @@ private fun GuidedRehearsalPlayerCard(
                     .height(48.dp)
                     .testTag("btn_test_hindi_voice"),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = DarkSlateElevated,
+                    containerColor = if (isPreviewPlaying) WarmAmberSurface else DarkSlateElevated,
                     contentColor = WarmAmber
                 ),
                 border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.6f)),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.VolumeUp,
-                    contentDescription = "Test Hindi Voice",
+                    imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.VolumeUp,
+                    contentDescription = if (isPreviewPlaying) "Stop Hindi Voice Preview" else "Test Hindi Voice",
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Test Hindi Voice",
+                    text = if (isPreviewPlaying) "Stop Hindi Voice Preview" else "Test Hindi Voice",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -918,6 +931,120 @@ private fun GuidedRehearsalPlayerCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HindiVoiceStatusPanel(hindiTtsState: HindiTtsState) {
+    val statusLabel: String
+    val statusColor: androidx.compose.ui.graphics.Color
+    val networkBadgeText: String?
+    val networkBadgeColor: androidx.compose.ui.graphics.Color
+    val selectedVoiceName: String?
+    val helperInstruction: String?
+
+    when (hindiTtsState) {
+        is HindiTtsState.Initializing -> {
+            statusLabel = "Hindi Voice: Initializing"
+            statusColor = WarmAmber
+            networkBadgeText = "Not Verified"
+            networkBadgeColor = NightTextMuted
+            selectedVoiceName = null
+            helperInstruction = "Checking installed Hindi (hi-IN) voice packages on this device..."
+        }
+        is HindiTtsState.Ready -> {
+            statusLabel = "Hindi Voice: Ready"
+            statusColor = SoftEmerald
+            selectedVoiceName = hindiTtsState.voiceName
+            when (hindiTtsState.networkStatus) {
+                VoiceNetworkStatus.OFFLINE_CONFIRMED -> {
+                    networkBadgeText = "Offline"
+                    networkBadgeColor = SoftEmerald
+                    helperInstruction = null
+                }
+                VoiceNetworkStatus.NETWORK_REQUIRED -> {
+                    networkBadgeText = "Network Required"
+                    networkBadgeColor = WarmAmber
+                    helperInstruction = hindiTtsState.infoMessage
+                        ?: "Internet connection required. Download offline Hindi voice data in Android Text-to-Speech settings for offline use."
+                }
+                VoiceNetworkStatus.UNKNOWN -> {
+                    networkBadgeText = "Not Verified"
+                    networkBadgeColor = WarmAmber
+                    helperInstruction = hindiTtsState.infoMessage
+                        ?: "Hindi language active, but the device TTS engine did not report offline voice metadata."
+                }
+            }
+        }
+        is HindiTtsState.Unavailable -> {
+            statusLabel = "Hindi Voice: Unavailable"
+            statusColor = WarmAmber
+            networkBadgeText = null
+            networkBadgeColor = WarmAmber
+            selectedVoiceName = null
+            helperInstruction = hindiTtsState.errorMessage
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hindi_voice_status_panel"),
+        color = DarkSlateElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = statusColor,
+                    fontWeight = FontWeight.Bold
+                )
+
+                if (networkBadgeText != null) {
+                    Surface(
+                        color = networkBadgeColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, networkBadgeColor.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = networkBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = networkBadgeColor,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!selectedVoiceName.isNullOrBlank()) {
+                Text(
+                    text = "Voice: $selectedVoiceName",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NightTextSecondary
+                )
+            }
+
+            if (!helperInstruction.isNullOrBlank()) {
+                Text(
+                    text = helperInstruction,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hindiTtsState is HindiTtsState.Unavailable) UltraDimAmberText else NightTextSecondary
+                )
             }
         }
     }

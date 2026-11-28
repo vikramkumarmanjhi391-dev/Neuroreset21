@@ -38,11 +38,17 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
+enum class VoiceNetworkStatus {
+    OFFLINE_CONFIRMED,
+    NETWORK_REQUIRED,
+    UNKNOWN
+}
+
 sealed class HindiTtsState {
     object Initializing : HindiTtsState()
     data class Ready(
-        val voiceName: String,
-        val requiresNetwork: Boolean,
+        val voiceName: String?,
+        val networkStatus: VoiceNetworkStatus,
         val infoMessage: String? = null
     ) : HindiTtsState()
 
@@ -54,13 +60,132 @@ sealed class UtteranceOutcome {
     data class Failed(val reason: String) : UtteranceOutcome()
 }
 
-class SoundAndSpeechEngine(context: Context) {
+data class TtsVoiceDescriptor(
+    val name: String,
+    val locale: Locale?,
+    val quality: Int = Voice.QUALITY_NORMAL,
+    val latency: Int = Voice.LATENCY_NORMAL,
+    val isNetworkConnectionRequired: Boolean = false,
+    val features: Set<String> = emptySet()
+)
 
-    private val appContext: Context = context.applicationContext
+interface UtteranceCallbacks {
+    fun onStart(utteranceId: String)
+    fun onDone(utteranceId: String)
+    fun onError(utteranceId: String, errorCode: Int? = null)
+    fun onStop(utteranceId: String, interrupted: Boolean)
+}
+
+interface TtsEngineAdapter {
+    fun isLanguageAvailable(locale: Locale): Int
+    fun setLanguage(locale: Locale): Int
+    fun setSpeechRate(rate: Float): Int
+    fun setPitch(pitch: Float): Int
+    fun getVoices(): Set<TtsVoiceDescriptor>?
+    fun setVoice(voiceName: String): Int
+    fun getVoice(): TtsVoiceDescriptor?
+    fun setUtteranceCallbacks(callbacks: UtteranceCallbacks): Int
+    fun speak(text: String, queueMode: Int, utteranceId: String): Int
+    fun stop(): Int
+    fun shutdown()
+}
+
+private class AndroidTtsEngineAdapter(private val tts: TextToSpeech) : TtsEngineAdapter {
+    override fun isLanguageAvailable(locale: Locale): Int = tts.isLanguageAvailable(locale)
+    override fun setLanguage(locale: Locale): Int = tts.setLanguage(locale)
+    override fun setSpeechRate(rate: Float): Int = tts.setSpeechRate(rate)
+    override fun setPitch(pitch: Float): Int = tts.setPitch(pitch)
+
+    override fun getVoices(): Set<TtsVoiceDescriptor>? {
+        val rawVoices: Set<Voice>? = try {
+            tts.voices
+        } catch (_: Exception) {
+            null
+        }
+        return rawVoices?.map { v ->
+            TtsVoiceDescriptor(
+                name = v.name,
+                locale = v.locale,
+                quality = v.quality,
+                latency = v.latency,
+                isNetworkConnectionRequired = v.isNetworkConnectionRequired,
+                features = v.features ?: emptySet()
+            )
+        }?.toSet()
+    }
+
+    override fun setVoice(voiceName: String): Int {
+        val target: Voice = try {
+            tts.voices?.firstOrNull { it.name == voiceName }
+        } catch (_: Exception) {
+            null
+        } ?: return TextToSpeech.ERROR
+        return try {
+            tts.setVoice(target)
+        } catch (_: Exception) {
+            TextToSpeech.ERROR
+        }
+    }
+
+    override fun getVoice(): TtsVoiceDescriptor? {
+        val v = try {
+            tts.voice
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return TtsVoiceDescriptor(
+            name = v.name,
+            locale = v.locale,
+            quality = v.quality,
+            latency = v.latency,
+            isNetworkConnectionRequired = v.isNetworkConnectionRequired,
+            features = v.features ?: emptySet()
+        )
+    }
+
+    override fun setUtteranceCallbacks(callbacks: UtteranceCallbacks): Int {
+        return tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId != null) callbacks.onStart(utteranceId)
+            }
+
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId != null) callbacks.onDone(utteranceId)
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId != null) callbacks.onError(utteranceId, null)
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                if (utteranceId != null) callbacks.onError(utteranceId, errorCode)
+            }
+
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                if (utteranceId != null) callbacks.onStop(utteranceId, interrupted)
+            }
+        })
+    }
+
+    override fun speak(text: String, queueMode: Int, utteranceId: String): Int {
+        return tts.speak(text, queueMode, Bundle(), utteranceId)
+    }
+
+    override fun stop(): Int = tts.stop()
+    override fun shutdown() = tts.shutdown()
+}
+
+class SoundAndSpeechEngine(
+    context: Context?,
+    autoInit: Boolean = true
+) {
+
+    private val appContext: Context? = context?.applicationContext
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private var tts: TextToSpeech? = null
+    private var ttsAdapter: TtsEngineAdapter? = null
     private val initStarted = AtomicBoolean(false)
     private var isHindiTtsReady = false
 
@@ -70,20 +195,28 @@ class SoundAndSpeechEngine(context: Context) {
     private var activeSpeechJob: Job? = null
 
     init {
-        initTtsOnce()
-        createNotificationChannel()
+        if (autoInit && appContext != null) {
+            initTtsOnce()
+            createNotificationChannel()
+        }
     }
 
     private fun initTtsOnce() {
+        val ctx = appContext ?: return
         if (!initStarted.compareAndSet(false, true)) return
         mainScope.launch {
             try {
-                tts = TextToSpeech(appContext) { status ->
+                var engineRef: TextToSpeech? = null
+                engineRef = TextToSpeech(ctx) { status ->
                     mainScope.launch {
+                        val instance = engineRef
+                        if (instance != null) {
+                            ttsAdapter = AndroidTtsEngineAdapter(instance)
+                        }
                         configureHindiTts(status)
                     }
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 isHindiTtsReady = false
                 _hindiTtsState.value = HindiTtsState.Unavailable(
                     "Hindi Text-to-Speech could not be initialized. Please check Android Text-to-Speech settings."
@@ -92,8 +225,13 @@ class SoundAndSpeechEngine(context: Context) {
         }
     }
 
+    internal fun attachTtsAdapterForTest(adapter: TtsEngineAdapter, status: Int = TextToSpeech.SUCCESS) {
+        ttsAdapter = adapter
+        configureHindiTts(status)
+    }
+
     internal fun configureHindiTts(status: Int) {
-        val engine = tts
+        val engine = ttsAdapter
         if (status != TextToSpeech.SUCCESS || engine == null) {
             isHindiTtsReady = false
             _hindiTtsState.value = HindiTtsState.Unavailable(
@@ -112,7 +250,7 @@ class SoundAndSpeechEngine(context: Context) {
         if (availability == TextToSpeech.LANG_MISSING_DATA || availability == TextToSpeech.LANG_NOT_SUPPORTED) {
             isHindiTtsReady = false
             _hindiTtsState.value = HindiTtsState.Unavailable(
-                "Hindi (hi-IN) voice data is not installed. Please install Hindi voice data in Android Settings -> Text-to-Speech output."
+                "Hindi (hi-IN) voice data is not installed. Open Android Settings -> System -> Languages & input -> Text-to-speech output to install Hindi voice data."
             )
             return
         }
@@ -132,7 +270,7 @@ class SoundAndSpeechEngine(context: Context) {
             return
         }
 
-        // Start with moderate, natural speech rate around 0.92f and neutral pitch around 1.0f
+        // Moderate, natural speech rate around 0.92f and neutral pitch around 1.0f
         try {
             engine.setSpeechRate(0.92f)
             engine.setPitch(1.0f)
@@ -140,24 +278,42 @@ class SoundAndSpeechEngine(context: Context) {
         }
 
         // Inspect available TTS voices using getVoices()
-        val availableVoices: Set<Voice> = try {
-            engine.voices ?: emptySet()
+        val availableVoices: Set<TtsVoiceDescriptor> = try {
+            engine.getVoices() ?: emptySet()
         } catch (_: Exception) {
             emptySet()
+        }
+
+        // When getVoices() returns an empty set, never automatically claim that the voice is offline.
+        if (availableVoices.isEmpty()) {
+            val currentEngineVoice = try {
+                engine.getVoice()
+            } catch (_: Exception) {
+                null
+            }
+            val currentIsHindi = currentEngineVoice?.locale?.language?.equals("hi", ignoreCase = true) == true
+            val verifiedName = if (currentIsHindi) currentEngineVoice?.name else null
+
+            isHindiTtsReady = true
+            _hindiTtsState.value = HindiTtsState.Ready(
+                voiceName = verifiedName,
+                networkStatus = VoiceNetworkStatus.UNKNOWN,
+                infoMessage = "Hindi voice active — offline availability could not be verified by the device TTS engine."
+            )
+            return
         }
 
         val hindiVoices = availableVoices.filter { voice ->
             val loc = voice.locale
             loc != null &&
                 loc.language.equals("hi", ignoreCase = true) &&
-                !(voice.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) ?: false)
+                !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
         }
 
-        if (availableVoices.isNotEmpty() && hindiVoices.isEmpty()) {
-            // If engine enumerates voices and zero usable Hindi voices exist
+        if (hindiVoices.isEmpty()) {
             isHindiTtsReady = false
             _hindiTtsState.value = HindiTtsState.Unavailable(
-                "No usable Hindi voice found on this device. Please install Hindi (India) voice data in Android's Text-to-Speech settings."
+                "No usable Hindi voice found on this device. Open Android Settings -> Text-to-Speech output and install Hindi (India) voice data."
             )
             return
         }
@@ -165,41 +321,107 @@ class SoundAndSpeechEngine(context: Context) {
         // Prefer:
         // 1. Hindi India (hi-IN)
         // 2. On-device voices (!voice.isNetworkConnectionRequired)
-        // 3. Higher-quality available Hindi voices (voice.quality descending, latency ascending)
-        val selectedVoice = selectBestHindiVoice(hindiVoices)
+        // 3. Higher-quality available Hindi voices
+        val candidateVoice = selectBestHindiVoice(hindiVoices)
+        if (candidateVoice == null) {
+            isHindiTtsReady = false
+            _hindiTtsState.value = HindiTtsState.Unavailable(
+                "No usable Hindi voice could be selected. Please install Hindi (India) voice data in Android's Text-to-Speech settings."
+            )
+            return
+        }
 
-        if (selectedVoice != null) {
-            try {
-                engine.voice = selectedVoice
+        // Verify whether the selected voice was successfully applied using setVoice() and getVoice()
+        val setVoiceResult = try {
+            engine.setVoice(candidateVoice.name)
+        } catch (_: Exception) {
+            TextToSpeech.ERROR
+        }
+
+        if (setVoiceResult != TextToSpeech.SUCCESS) {
+            // Never mark a voice as successfully selected if setVoice() failed.
+            val fallbackActiveVoice = try {
+                engine.getVoice()
             } catch (_: Exception) {
-            }
-            val requiresNet = selectedVoice.isNetworkConnectionRequired
-            val netNotice = if (requiresNet) {
-                "Offline Hindi voice unavailable — using network Hindi voice (internet access required)."
-            } else {
                 null
             }
+            val fallbackIsHindi = fallbackActiveVoice?.locale?.language?.equals("hi", ignoreCase = true) == true &&
+                !fallbackActiveVoice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+
+            if (!fallbackIsHindi) {
+                isHindiTtsReady = false
+                _hindiTtsState.value = HindiTtsState.Unavailable(
+                    "Failed to apply Hindi voice (${candidateVoice.name}). Please check Android Text-to-Speech settings and reinstall Hindi voice data."
+                )
+                return
+            }
+
+            val fallbackStatus = if (fallbackActiveVoice!!.isNetworkConnectionRequired) {
+                VoiceNetworkStatus.NETWORK_REQUIRED
+            } else {
+                VoiceNetworkStatus.OFFLINE_CONFIRMED
+            }
             isHindiTtsReady = true
             _hindiTtsState.value = HindiTtsState.Ready(
-                voiceName = selectedVoice.name,
-                requiresNetwork = requiresNet,
-                infoMessage = netNotice
+                voiceName = fallbackActiveVoice.name,
+                networkStatus = fallbackStatus,
+                infoMessage = if (fallbackStatus == VoiceNetworkStatus.NETWORK_REQUIRED) {
+                    "Offline Hindi voice unavailable — using network Hindi voice (internet access required)."
+                } else {
+                    "Preferred Hindi voice could not be applied; using active Hindi voice (${fallbackActiveVoice.name})."
+                }
             )
-        } else {
-            // Engine supports hi-IN via setLanguage() even if getVoices() returned empty
-            isHindiTtsReady = true
-            _hindiTtsState.value = HindiTtsState.Ready(
-                voiceName = "hi-IN-default",
-                requiresNetwork = false,
-                infoMessage = null
-            )
+            return
         }
+
+        val activeVoiceAfterSet = try {
+            engine.getVoice()
+        } catch (_: Exception) {
+            null
+        }
+
+        // If getVoice() returns a non-null voice, verify it is actually a Hindi voice
+        if (activeVoiceAfterSet != null) {
+            val activeIsHindi = activeVoiceAfterSet.locale?.language?.equals("hi", ignoreCase = true) == true
+            if (!activeIsHindi) {
+                isHindiTtsReady = false
+                _hindiTtsState.value = HindiTtsState.Unavailable(
+                    "Device TTS rejected Hindi voice selection and remained on '${activeVoiceAfterSet.name}'. Please check Android Text-to-Speech settings."
+                )
+                return
+            }
+        }
+
+        val appliedVoice = if (activeVoiceAfterSet?.name == candidateVoice.name) {
+            activeVoiceAfterSet
+        } else {
+            activeVoiceAfterSet ?: candidateVoice
+        }
+
+        val networkStatus = if (appliedVoice.isNetworkConnectionRequired) {
+            VoiceNetworkStatus.NETWORK_REQUIRED
+        } else {
+            VoiceNetworkStatus.OFFLINE_CONFIRMED
+        }
+
+        val notice = if (networkStatus == VoiceNetworkStatus.NETWORK_REQUIRED) {
+            "Offline Hindi voice unavailable — using network Hindi voice (internet access required)."
+        } else {
+            null
+        }
+
+        isHindiTtsReady = true
+        _hindiTtsState.value = HindiTtsState.Ready(
+            voiceName = appliedVoice.name,
+            networkStatus = networkStatus,
+            infoMessage = notice
+        )
     }
 
-    internal fun selectBestHindiVoice(hindiVoices: List<Voice>): Voice? {
+    internal fun selectBestHindiVoice(hindiVoices: List<TtsVoiceDescriptor>): TtsVoiceDescriptor? {
         if (hindiVoices.isEmpty()) return null
         return hindiVoices.sortedWith(
-            Comparator<Voice> { a, b ->
+            Comparator<TtsVoiceDescriptor> { a, b ->
                 val aIsIn = a.locale?.country.equals("IN", ignoreCase = true)
                 val bIsIn = b.locale?.country.equals("IN", ignoreCase = true)
                 if (aIsIn != bIsIn) return@Comparator if (aIsIn) -1 else 1
@@ -273,13 +495,14 @@ class SoundAndSpeechEngine(context: Context) {
      */
     fun triggerGentleHaptic(durationMs: Long = 60L, enabled: Boolean = true) {
         if (!enabled) return
+        val ctx = appContext ?: return
         try {
             val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                val vm = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                 vm?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
             if (vibrator?.hasVibrator() == true) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -300,14 +523,14 @@ class SoundAndSpeechEngine(context: Context) {
 
     /**
      * Speaks a single Hindi utterance on the main thread and awaits completion via
-     * suspendCancellableCoroutine + UtteranceProgressListener with a sensible safety timeout.
+     * suspendCancellableCoroutine + UtteranceCallbacks with a sensible safety timeout.
      */
     private suspend fun speakUtteranceAndAwait(
         text: String,
         utteranceId: String,
         safetyTimeoutMs: Long = 45_000L
     ): UtteranceOutcome = withContext(Dispatchers.Main.immediate) {
-        val engine = tts
+        val engine = ttsAdapter
         if (!isHindiTtsReady || engine == null) {
             return@withContext UtteranceOutcome.Failed(
                 getUnavailableReason()
@@ -318,12 +541,12 @@ class SoundAndSpeechEngine(context: Context) {
             suspendCancellableCoroutine<UtteranceOutcome> { continuation ->
                 val completed = AtomicBoolean(false)
 
-                val listener = object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {
+                val callbacks = object : UtteranceCallbacks {
+                    override fun onStart(id: String) {
                         // Speech started for utterance
                     }
 
-                    override fun onDone(id: String?) {
+                    override fun onDone(id: String) {
                         if (id == utteranceId && completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(UtteranceOutcome.Completed)
@@ -331,20 +554,7 @@ class SoundAndSpeechEngine(context: Context) {
                         }
                     }
 
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(id: String?) {
-                        if (id == utteranceId && completed.compareAndSet(false, true)) {
-                            if (continuation.isActive) {
-                                continuation.resume(
-                                    UtteranceOutcome.Failed(
-                                        buildSpeechErrorDescription()
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    override fun onError(id: String?, errorCode: Int) {
+                    override fun onError(id: String, errorCode: Int?) {
                         if (id == utteranceId && completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(
@@ -356,7 +566,7 @@ class SoundAndSpeechEngine(context: Context) {
                         }
                     }
 
-                    override fun onStop(id: String?, interrupted: Boolean) {
+                    override fun onStop(id: String, interrupted: Boolean) {
                         if (id == utteranceId && completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(
@@ -367,7 +577,7 @@ class SoundAndSpeechEngine(context: Context) {
                     }
                 }
 
-                engine.setOnUtteranceProgressListener(listener)
+                engine.setUtteranceCallbacks(callbacks)
 
                 continuation.invokeOnCancellation {
                     try {
@@ -376,9 +586,8 @@ class SoundAndSpeechEngine(context: Context) {
                     }
                 }
 
-                val params = Bundle()
                 val speakResult = try {
-                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, utteranceId)
                 } catch (_: Exception) {
                     TextToSpeech.ERROR
                 }
@@ -416,10 +625,12 @@ class SoundAndSpeechEngine(context: Context) {
 
     private fun buildSpeechErrorDescription(errorCode: Int? = null): String {
         val state = _hindiTtsState.value
-        val networkNote = if (state is HindiTtsState.Ready && state.requiresNetwork) {
-            " The available Hindi voice requires an active internet connection."
-        } else {
-            ""
+        val networkNote = when {
+            state is HindiTtsState.Ready && state.networkStatus == VoiceNetworkStatus.NETWORK_REQUIRED ->
+                " The active Hindi voice requires an internet connection."
+            state is HindiTtsState.Ready && state.networkStatus == VoiceNetworkStatus.UNKNOWN ->
+                " Offline voice status could not be verified."
+            else -> ""
         }
         return if (errorCode == TextToSpeech.ERROR_NETWORK || errorCode == TextToSpeech.ERROR_NETWORK_TIMEOUT) {
             "Hindi voice playback failed because network access is required for the active Hindi voice. Install an offline Hindi voice in Android Text-to-Speech settings."
@@ -437,9 +648,10 @@ class SoundAndSpeechEngine(context: Context) {
     fun playHindiVoicePreview(
         previewText: String = HINDI_PREVIEW_TEXT,
         soundEnabled: Boolean = true,
-        onStarted: (String?) -> Unit = {},
+        onNotice: (String) -> Unit = {},
         onSuccess: (String) -> Unit = {},
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        onCancelled: () -> Unit = {}
     ) {
         stopGuidedRehearsal()
 
@@ -448,29 +660,40 @@ class SoundAndSpeechEngine(context: Context) {
             return
         }
 
+        if (!isHindiTtsReady) {
+            onError(getUnavailableReason())
+            return
+        }
+
         activeSpeechJob = mainScope.launch {
-            if (!isHindiTtsReady) {
-                onError(getUnavailableReason())
-                return@launch
-            }
+            try {
+                val currentState = _hindiTtsState.value as? HindiTtsState.Ready
+                val startNotice = currentState?.infoMessage ?: "Testing Hindi voice guidance..."
+                onNotice(startNotice)
 
-            val currentState = _hindiTtsState.value as? HindiTtsState.Ready
-            onStarted(currentState?.infoMessage)
-
-            val utteranceId = "hindi_preview_${UUID.randomUUID()}"
-            when (val result = speakUtteranceAndAwait(previewText, utteranceId)) {
-                is UtteranceOutcome.Completed -> {
-                    val msg = if (currentState?.requiresNetwork == true) {
-                        "Hindi voice preview completed (Network voice active — internet required)."
-                    } else {
-                        "Hindi voice preview completed clearly."
+                val utteranceId = "hindi_preview_${UUID.randomUUID()}"
+                when (val result = speakUtteranceAndAwait(previewText, utteranceId)) {
+                    is UtteranceOutcome.Completed -> {
+                        val msg = when (currentState?.networkStatus) {
+                            VoiceNetworkStatus.NETWORK_REQUIRED ->
+                                "Hindi voice preview completed (Network voice active — internet required)."
+                            VoiceNetworkStatus.UNKNOWN ->
+                                "Hindi voice preview completed (Offline status not verified)."
+                            else ->
+                                "Hindi voice preview completed clearly."
+                        }
+                        onSuccess(msg)
                     }
-                    onSuccess(msg)
-                }
 
-                is UtteranceOutcome.Failed -> {
-                    onError(result.reason)
+                    is UtteranceOutcome.Failed -> {
+                        stopSpeechEngineOnly()
+                        onError(result.reason)
+                    }
                 }
+            } catch (e: CancellationException) {
+                stopSpeechEngineOnly()
+                onCancelled()
+                throw e
             }
         }
     }
@@ -478,37 +701,43 @@ class SoundAndSpeechEngine(context: Context) {
     /**
      * Plays the 3-Minute Guided Mental Rehearsal Script paragraph by paragraph with natural pauses,
      * opening and closing with a soft 432Hz/528Hz chime.
-     * Never pretends audio was played if Hindi speech fails or is unavailable.
+     * Separates informational notices (onNotice) from fatal playback errors (onError) so that
+     * network/unverified voice notices never prematurely stop active rehearsal playback.
      */
     fun startGuidedRehearsal(
         paragraphs: List<String>,
         soundEnabled: Boolean,
+        chimeDelayMs: Long = 1200L,
+        paragraphPauseMs: Long = 1800L,
         onParagraphChange: (Int) -> Unit,
         onProgressUpdate: (Float) -> Unit,
-        onInfoOrError: (String) -> Unit = {},
+        onNotice: (String) -> Unit = {},
+        onError: (String) -> Unit = {},
+        onCancelled: () -> Unit = {},
         onComplete: () -> Unit
     ) {
         stopGuidedRehearsal()
 
         if (!soundEnabled) {
-            onInfoOrError("Sound is disabled in Settings. Enable sound to play Hindi Voice Guidance.")
+            onError("Sound is disabled in Settings. Enable sound to play Hindi Voice Guidance.")
+            return
+        }
+
+        if (!isHindiTtsReady) {
+            onError(getUnavailableReason())
             return
         }
 
         activeSpeechJob = mainScope.launch {
-            if (!isHindiTtsReady) {
-                onInfoOrError(getUnavailableReason())
-                return@launch
-            }
-
             val readyState = _hindiTtsState.value as? HindiTtsState.Ready
             readyState?.infoMessage?.let { notice ->
-                onInfoOrError(notice)
+                // Informational notice ONLY — does NOT stop rehearsal playback
+                onNotice(notice)
             }
 
             try {
                 playSoftChime(frequencyHz = 432.0, durationMs = 1100, enabled = true)
-                delay(1200L)
+                if (chimeDelayMs > 0) delay(chimeDelayMs)
 
                 val totalParagraphs = paragraphs.size.coerceAtLeast(1)
                 for (index in paragraphs.indices) {
@@ -521,14 +750,14 @@ class SoundAndSpeechEngine(context: Context) {
                         is UtteranceOutcome.Completed -> {
                             onProgressUpdate((index + 0.75f) / totalParagraphs.toFloat())
                             // Natural paragraph pause before continuing to next paragraph
-                            if (index < paragraphs.lastIndex) {
-                                delay(1800L)
+                            if (index < paragraphs.lastIndex && paragraphPauseMs > 0) {
+                                delay(paragraphPauseMs)
                             }
                         }
 
                         is UtteranceOutcome.Failed -> {
                             stopSpeechEngineOnly()
-                            onInfoOrError(outcome.reason)
+                            onError(outcome.reason)
                             return@launch
                         }
                     }
@@ -536,10 +765,11 @@ class SoundAndSpeechEngine(context: Context) {
 
                 onProgressUpdate(1f)
                 playSoftChime(frequencyHz = 528.0, durationMs = 1300, enabled = true)
-                delay(1100L)
+                if (chimeDelayMs > 0) delay(chimeDelayMs)
                 onComplete()
             } catch (e: CancellationException) {
                 stopSpeechEngineOnly()
+                onCancelled()
                 throw e
             }
         }
@@ -547,20 +777,20 @@ class SoundAndSpeechEngine(context: Context) {
 
     private fun stopSpeechEngineOnly() {
         try {
-            tts?.stop()
+            ttsAdapter?.stop()
         } catch (_: Exception) {
         }
     }
 
     fun stopGuidedRehearsal() {
-        activeSpeechJob?.cancel()
+        val jobToCancel = activeSpeechJob
         activeSpeechJob = null
-        mainScope.launch {
-            stopSpeechEngineOnly()
-        }
+        jobToCancel?.cancel()
+        stopSpeechEngineOnly()
     }
 
     private fun createNotificationChannel() {
+        val ctx = appContext ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -569,16 +799,17 @@ class SoundAndSpeechEngine(context: Context) {
             ).apply {
                 description = "Gentle T-45m screen cutoff & bedtime reminders"
             }
-            val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.createNotificationChannel(channel)
         }
     }
 
     fun sendNightProtocolNotification(title: String, message: String, soundEnabled: Boolean) {
         playSoftChime(frequencyHz = 432.0, durationMs = 950, enabled = soundEnabled)
+        val ctx = appContext ?: return
         try {
-            val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(message)
@@ -594,11 +825,11 @@ class SoundAndSpeechEngine(context: Context) {
         activeSpeechJob?.cancel()
         activeSpeechJob = null
         try {
-            tts?.stop()
-            tts?.shutdown()
+            ttsAdapter?.stop()
+            ttsAdapter?.shutdown()
         } catch (_: Exception) {
         }
-        tts = null
+        ttsAdapter = null
         isHindiTtsReady = false
         mainScope.cancel()
         audioScope.cancel()
