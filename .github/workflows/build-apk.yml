@@ -32,6 +32,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          
+      - name: Restore Debug Keystore
+        id: debug-keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: neuroreset21-debug-keystore-v1
+
+      - name: Generate Debug Keystore
+        if: steps.debug-keystore-cache.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair \
+            -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+            
 
       - name: Build Debug APK
         run: gradle assembleDebug
