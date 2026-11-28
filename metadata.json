@@ -1,0 +1,6 @@
+{
+  "name": "NeuroReset 21",
+  "description": "Sleep & Habit Rewiring Companion — Night-Safe OLED 21-day synaptic pruning dashboard, guided night protocol with Hinglish mental rehearsal audio, emergency physiological sigh reset, and 100% offline technician log with PIN lock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
