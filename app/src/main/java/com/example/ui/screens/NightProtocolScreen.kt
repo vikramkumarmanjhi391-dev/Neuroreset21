@@ -100,6 +100,7 @@ fun NightProtocolScreen(
     onToggleRehearsalPlayback: () -> Unit,
     onStartRehearsalWithDimMode: () -> Unit,
     onEnableDimScreenOverlay: () -> Unit,
+    onTestHindiVoicePreview: () -> Unit = {},
     onTestScreenCutoffAlert: () -> Unit,
     onOpenNativeAlarmAtT45: () -> Unit,
     onToggleInAppAlarm: (Boolean) -> Unit
@@ -395,7 +396,8 @@ fun NightProtocolScreen(
                 progress = rehearsalProgress,
                 onTogglePlayStop = onToggleRehearsalPlayback,
                 onPlayWithDimMode = onStartRehearsalWithDimMode,
-                onEnableDimOverlay = onEnableDimScreenOverlay
+                onEnableDimOverlay = onEnableDimScreenOverlay,
+                onTestHindiVoice = onTestHindiVoicePreview
             )
         }
     }
@@ -699,7 +701,8 @@ private fun GuidedRehearsalPlayerCard(
     progress: Float,
     onTogglePlayStop: () -> Unit,
     onPlayWithDimMode: () -> Unit,
-    onEnableDimOverlay: () -> Unit
+    onEnableDimOverlay: () -> Unit,
+    onTestHindiVoice: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -742,7 +745,7 @@ private fun GuidedRehearsalPlayerCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Offline Voice + Chime",
+                        text = "Hindi Voice Guidance",
                         style = MaterialTheme.typography.labelSmall,
                         color = NightTextSecondary
                     )
@@ -761,7 +764,7 @@ private fun GuidedRehearsalPlayerCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Pre-programs your pre-frontal cortex before sleep so half-sleep urges trigger an automatic stop & physiological sigh.",
+                text = "Calm Hindi relaxation audio before sleep. Offline availability depends on installed Hindi voice data.",
                 style = MaterialTheme.typography.bodySmall,
                 color = NightTextSecondary
             )
@@ -844,9 +847,38 @@ private fun GuidedRehearsalPlayerCard(
                 }
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Clearly visible Test Hindi Voice button
+            OutlinedButton(
+                onClick = onTestHindiVoice,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("btn_test_hindi_voice"),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = DarkSlateElevated,
+                    contentColor = WarmAmber
+                ),
+                border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.VolumeUp,
+                    contentDescription = "Test Hindi Voice",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Test Hindi Voice",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Full Hinglish Playable Script Box with live paragraph highlighting
+            // Full Devanagari Hindi Playable Script Box with live paragraph highlighting
             Surface(
                 color = DarkSlateElevated,
                 shape = RoundedCornerShape(16.dp),
@@ -859,7 +891,7 @@ private fun GuidedRehearsalPlayerCard(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "HINGLISH MENTAL REHEARSAL SCRIPT",
+                        text = "HINDI GUIDED RELAXATION",
                         style = MaterialTheme.typography.labelSmall,
                         color = WarmAmber,
                         fontWeight = FontWeight.Bold

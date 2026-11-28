@@ -200,6 +200,7 @@ fun NeuroResetApp() {
                                 onToggleRehearsalPlayback = { viewModel.toggleRehearsalPlayback() },
                                 onStartRehearsalWithDimMode = { viewModel.startRehearsalPlayback(enableDimMode = true) },
                                 onEnableDimScreenOverlay = { viewModel.setDimScreenMode(true) },
+                                onTestHindiVoicePreview = { viewModel.testHindiVoicePreview() },
                                 onTestScreenCutoffAlert = { viewModel.testT45ScreenCutoffAlert() },
                                 onOpenNativeAlarmAtT45 = { viewModel.openNativePhoneAlarmAtT45(context) },
                                 onToggleInAppAlarm = { enabled -> viewModel.setInAppAlarmEnabled(enabled) }

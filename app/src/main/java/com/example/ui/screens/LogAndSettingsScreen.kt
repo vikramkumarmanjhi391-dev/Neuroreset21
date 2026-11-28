@@ -879,13 +879,13 @@ private fun SettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Soft Audio Chimes & Voice Rehearsal",
+                        text = "Soft Audio Chimes & Hindi Voice Guidance",
                         style = MaterialTheme.typography.bodyLarge,
                         color = NightTextPrimary,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "432Hz/528Hz gentle tones & offline Hinglish TTS",
+                        text = "432Hz/528Hz gentle tones • Offline availability depends on installed Hindi voice data.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )

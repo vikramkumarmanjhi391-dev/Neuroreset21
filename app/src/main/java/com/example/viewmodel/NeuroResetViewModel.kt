@@ -100,6 +100,9 @@ class NeuroResetViewModel(
     private val _isRehearsalPlaying = MutableStateFlow(false)
     val isRehearsalPlaying: StateFlow<Boolean> = _isRehearsalPlaying.asStateFlow()
 
+    private val _isPreviewPlaying = MutableStateFlow(false)
+    val isPreviewPlaying: StateFlow<Boolean> = _isPreviewPlaying.asStateFlow()
+
     private val _currentRehearsalParagraph = MutableStateFlow(0)
     val currentRehearsalParagraph: StateFlow<Int> = _currentRehearsalParagraph.asStateFlow()
 
@@ -284,6 +287,7 @@ class NeuroResetViewModel(
     }
 
     fun startRehearsalPlayback(enableDimMode: Boolean = false) {
+        _isPreviewPlaying.value = false
         if (enableDimMode) {
             _isDimScreenMode.value = true
         }
@@ -300,6 +304,10 @@ class NeuroResetViewModel(
             onProgressUpdate = { progress ->
                 _rehearsalProgress.value = progress
             },
+            onInfoOrError = { message ->
+                _isRehearsalPlaying.value = false
+                showBanner(message)
+            },
             onComplete = {
                 _isRehearsalPlaying.value = false
                 _rehearsalProgress.value = 1f
@@ -310,6 +318,30 @@ class NeuroResetViewModel(
     fun stopRehearsalPlayback() {
         soundEngine.stopGuidedRehearsal()
         _isRehearsalPlaying.value = false
+        _isPreviewPlaying.value = false
+    }
+
+    fun testHindiVoicePreview() {
+        _isRehearsalPlaying.value = false
+        _isPreviewPlaying.value = true
+        soundEngine.playHindiVoicePreview(
+            soundEnabled = uiState.value.prefs.soundEnabled,
+            onStarted = { networkInfo ->
+                if (networkInfo != null) {
+                    showBanner(networkInfo)
+                } else {
+                    showBanner("Testing Hindi voice guidance...")
+                }
+            },
+            onSuccess = { successMsg ->
+                _isPreviewPlaying.value = false
+                showBanner(successMsg)
+            },
+            onError = { errorMsg ->
+                _isPreviewPlaying.value = false
+                showBanner(errorMsg)
+            }
+        )
     }
 
     fun setDimScreenMode(enabled: Boolean) {

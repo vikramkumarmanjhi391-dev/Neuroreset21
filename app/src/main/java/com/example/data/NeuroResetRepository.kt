@@ -58,14 +58,14 @@ object NeuroscienceConstants {
     )
 
     val REHEARSAL_PARAGRAPHS = listOf(
-        "Main ab gehri aur shant neend mein jaa raha hoon.",
-        "Agar aaj raat ardhnidra mein meri neend khulti hai aur mujhe purani urge ya bechaini mehsoos hoti hai, toh mera sharir turant ruk jaata hai.",
-        "Mujhe apne kapdon ka friction mehsoos hota hai aur mera logical dimaag poori tarah jaag jaata hai.",
-        "Main bina jaldbazi ke naak se ek lambi saans aur uske turant baad ek chhoti saans andar kheenchta hoon, aur munh se dheere-dheere bahar chhodta hoon.",
-        "Do baar aur aisa karte hi mera sharir aur dil shant ho raha hai.",
-        "Main apne dono haath wapas upar takiye par rakhta hoon aur dusri taraf karwat badal leta hoon.",
-        "Agar urge abhi bhi bachi hai, toh main bina soche uthkar baith jaata hoon, do ghoont paani peeta hoon aur phir shanti se let jaata hoon.",
-        "Urge ek lehar ki tarah aayi aur bina kuch kiye guzar gayi. Main poori tarah control mein hoon aur wapas gehri neend mein so raha hoon."
+        "मैं अब आराम और शांति से सोने की तैयारी कर रहा हूँ।",
+        "अगर रात में मेरी नींद खुलती है, तो मैं पहले धीरे से समझूँगा कि मैं कहाँ हूँ और कैसा महसूस कर रहा हूँ।",
+        "मुझे जल्दबाज़ी करने या खुद को दोष देने की ज़रूरत नहीं है।",
+        "मैं अपने आसपास के वातावरण को पहचान सकता हूँ और सहज साँस ले सकता हूँ।",
+        "अगर मैं पूरी तरह जागा हुआ महसूस करूँ, तो आराम से बैठ सकता हूँ और ज़रूरत हो तो थोड़ा पानी पी सकता हूँ।",
+        "अगर मुझे उलझन या परेशानी महसूस होती है, तो मैं सुरक्षित तरीके से मदद ले सकता हूँ।",
+        "जब मैं सहज महसूस करूँ, तब आराम से वापस लेट सकता हूँ।",
+        "हर रात अलग हो सकती है। मैं धैर्य के साथ अपनी नींद और सेहत का ध्यान रखूँगा।"
     )
 }
 
