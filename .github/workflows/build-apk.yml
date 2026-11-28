@@ -2,6 +2,9 @@
 name: Build NeuroReset21 Debug APK
 
 on:
+  push:
+    branches:
+      - neuroreset21-personal-use
   workflow_dispatch:
 
 permissions:
