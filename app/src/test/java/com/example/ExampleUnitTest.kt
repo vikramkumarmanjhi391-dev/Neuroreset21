@@ -9,9 +9,15 @@ import com.example.audio.TtsEngineAdapter
 import com.example.audio.TtsVoiceDescriptor
 import com.example.audio.UtteranceCallbacks
 import com.example.audio.VoiceNetworkStatus
+import com.example.data.DailyLogEntity
+import com.example.data.DayStatus
+import com.example.data.NeuroResetRepository
 import com.example.data.NeuroscienceConstants
+import com.example.data.UserPreferencesState
 import com.example.viewmodel.AppTab
+import com.example.viewmodel.DashboardUiState
 import com.example.viewmodel.NeuroResetViewModel
+import com.example.viewmodel.PhaseInfo
 import com.example.viewmodel.getPhaseInfoForDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -745,12 +751,299 @@ class ExampleUnitTest {
 
     @Test
     fun phaseInfo_mapsAll21DaysToThreePhases() {
-        assertEquals(1, getPhaseInfoForDay(1).phaseNumber)
-        assertEquals(1, getPhaseInfoForDay(7).phaseNumber)
-        assertEquals(2, getPhaseInfoForDay(8).phaseNumber)
-        assertNotNull(getPhaseInfoForDay(10).extinctionBadge)
-        assertEquals(3, getPhaseInfoForDay(15).phaseNumber)
-        assertEquals(3, getPhaseInfoForDay(21).phaseNumber)
+        val phase1 = getPhaseInfoForDay(1)
+        val phase1End = getPhaseInfoForDay(7)
+        val phase2 = getPhaseInfoForDay(8)
+        val phase2Mid = getPhaseInfoForDay(10)
+        val phase3 = getPhaseInfoForDay(15)
+        val phase3End = getPhaseInfoForDay(21)
+
+        assertEquals(1, phase1.phaseNumber)
+        assertEquals(1, phase1End.phaseNumber)
+        assertEquals("Days 1–7: Notice Your Routine", phase1.title)
+        assertEquals(
+            "Focus: Observe current sleep habits and establish a realistic bedtime.",
+            phase1.focusSubtitle
+        )
+
+        assertEquals(2, phase2.phaseNumber)
+        assertEquals("Days 8–14: Try Small Adjustments", phase2Mid.title)
+        assertEquals(
+            "Focus: Notice which simple routine changes feel helpful.",
+            phase2Mid.focusSubtitle
+        )
+
+        assertEquals(3, phase3.phaseNumber)
+        assertEquals(3, phase3End.phaseNumber)
+        assertEquals("Days 15–21: Continue What Helps", phase3.title)
+        assertEquals(
+            "Focus: Build a practical routine that can continue beyond the 21-day program.",
+            phase3.focusSubtitle
+        )
+
+        assertEquals(
+            "21 days is a guided starting period. Individual experiences and progress can vary.",
+            phase1.programNote
+        )
         assertEquals(4, AppTab.entries.size)
     }
+
+    // =========================================================================
+    // PHASE 2.0 — HONEST PROGRESS TRACKING & SAFE SLEEP ROUTINE TESTS
+    // =========================================================================
+
+    @Test
+    fun noFakeNeurosciencePercentageFields_remainInDashboardCalculations() {
+        val dashboardFields = DashboardUiState::class.java.declaredFields.map { it.name.lowercase() }
+        val forbiddenSubstrings = listOf(
+            "oldpathway",
+            "newcalmpathway",
+            "newpathway",
+            "synaptic",
+            "synapse",
+            "pruning",
+            "percent",
+            "dopamine",
+            "cortisol",
+            "extinction"
+        )
+        for (forbidden in forbiddenSubstrings) {
+            assertFalse(
+                "DashboardUiState must not contain fake neuroscience metric field matching '$forbidden', found in $dashboardFields",
+                dashboardFields.any { it.contains(forbidden) }
+            )
+        }
+
+        val phaseFields = PhaseInfo::class.java.declaredFields.map { it.name.lowercase() }
+        assertFalse(
+            "PhaseInfo must not contain extinctionBadge",
+            phaseFields.any { it.contains("extinction") || it.contains("synap") }
+        )
+    }
+
+    @Test
+    fun routineSummary_usesOnlyActualStoredCheckIns_andCountsUnloggedDaysCorrectly() {
+        // Empty log state: 0 check-ins recorded, 21 unrecorded days
+        val emptyState = NeuroResetViewModel.buildDashboardUiState(emptyList())
+        assertEquals(0, emptyState.totalCheckInsCount)
+        assertEquals(0, emptyState.routineFollowedCount)
+        assertEquals(0, emptyState.routineNeedsAdjustmentCount)
+        assertEquals(21, emptyState.unrecordedDaysCount)
+        assertEquals(1, emptyState.currentDay)
+
+        // 3 followed days + 2 adjustment days = 5 recorded check-ins, 16 unrecorded days
+        val logs = listOf(
+            DailyLogEntity(dayNumber = 1, status = "ROUTINE_FOLLOWED", dateString = "01 Nov 2026", rootCauseTagsCsv = ""),
+            DailyLogEntity(dayNumber = 2, status = "ROUTINE_FOLLOWED", dateString = "02 Nov 2026", rootCauseTagsCsv = ""),
+            DailyLogEntity(dayNumber = 3, status = "ROUTINE_NEEDS_ADJUSTMENT", dateString = "03 Nov 2026", rootCauseTagsCsv = "Late phone use"),
+            DailyLogEntity(dayNumber = 4, status = "ROUTINE_FOLLOWED", dateString = "04 Nov 2026", rootCauseTagsCsv = ""),
+            DailyLogEntity(dayNumber = 5, status = "ROUTINE_NEEDS_ADJUSTMENT", dateString = "05 Nov 2026", rootCauseTagsCsv = "Bedtime changed")
+        )
+        val populatedState = NeuroResetViewModel.buildDashboardUiState(logs)
+        assertEquals(5, populatedState.totalCheckInsCount)
+        assertEquals(3, populatedState.routineFollowedCount)
+        assertEquals(2, populatedState.routineNeedsAdjustmentCount)
+        assertEquals(16, populatedState.unrecordedDaysCount)
+        assertEquals(6, populatedState.currentDay)
+        assertEquals(
+            "This summary reflects only the check-ins you record. It does not measure brain activity or diagnose sleep conditions.",
+            NeuroscienceConstants.ROUTINE_SUMMARY_DISCLAIMER_TEXT
+        )
+    }
+
+    @Test
+    fun oldSavedStatusValues_remainReadable_andDisplayNewNeutralLabels() {
+        // Verify direct status label mapping for both legacy and new stored values
+        assertEquals("Routine Followed", DayStatus.toDisplayLabel("CLEAN_NIGHT"))
+        assertEquals("Routine Followed", DayStatus.toDisplayLabel("ROUTINE_FOLLOWED"))
+        assertEquals("Routine Needs Adjustment", DayStatus.toDisplayLabel("SYSTEM_PATCH_SLIP"))
+        assertEquals("Routine Needs Adjustment", DayStatus.toDisplayLabel("ROUTINE_NEEDS_ADJUSTMENT"))
+        assertEquals("No Check-in Recorded", DayStatus.toDisplayLabel(null))
+
+        // Verify existing stored logs with legacy statuses are read accurately into DashboardUiState
+        val mixedHistoricalLogs = listOf(
+            DailyLogEntity(dayNumber = 1, status = "CLEAN_NIGHT", dateString = "10 Oct 2026", rootCauseTagsCsv = ""),
+            DailyLogEntity(dayNumber = 2, status = "SYSTEM_PATCH_SLIP", dateString = "11 Oct 2026", rootCauseTagsCsv = "Late Mobile Use"),
+            DailyLogEntity(dayNumber = 3, status = "ROUTINE_FOLLOWED", dateString = "12 Oct 2026", rootCauseTagsCsv = ""),
+            DailyLogEntity(dayNumber = 4, status = "ROUTINE_NEEDS_ADJUSTMENT", dateString = "13 Oct 2026", rootCauseTagsCsv = "Stress or worries")
+        )
+
+        val state = NeuroResetViewModel.buildDashboardUiState(mixedHistoricalLogs)
+        assertEquals(4, state.totalCheckInsCount)
+        assertEquals(2, state.routineFollowedCount)
+        assertEquals(2, state.routineNeedsAdjustmentCount)
+        assertEquals(17, state.unrecordedDaysCount)
+
+        assertEquals(DayStatus.ROUTINE_FOLLOWED, state.daysGrid[0].status)
+        assertEquals(DayStatus.ROUTINE_NEEDS_ADJUSTMENT, state.daysGrid[1].status)
+        assertEquals(DayStatus.ROUTINE_FOLLOWED, state.daysGrid[2].status)
+        assertEquals(DayStatus.ROUTINE_NEEDS_ADJUSTMENT, state.daysGrid[3].status)
+        assertEquals(DayStatus.UPCOMING, state.daysGrid[4].status)
+    }
+
+    @Test
+    fun optionalContextTags_areObservationsNotVerifiedCauses_andNotSureInventsNoExplanation() {
+        assertEquals(
+            listOf(
+                "Late phone use",
+                "Stress or worries",
+                "Bedtime changed",
+                "Woke during the night",
+                "Not sure / Other"
+            ),
+            NeuroscienceConstants.OPTIONAL_CONTEXT_TAGS
+        )
+        assertEquals(
+            "What might have affected your routine? (Optional)",
+            NeuroscienceConstants.OPTIONAL_CONTEXT_SECTION_LABEL
+        )
+        assertTrue(
+            NeuroscienceConstants.OPTIONAL_CONTEXT_NOTE_TEXT.contains(
+                "personal observations, not verified causes",
+                ignoreCase = true
+            )
+        )
+
+        // Verify neutral reminders for specific observations
+        val phoneReminder = NeuroscienceConstants.getReminderForContextTag("Late phone use")
+        assertNotNull(phoneReminder)
+        assertEquals("Optional reminder for tonight", phoneReminder!!.checklistPatchTitle)
+        assertEquals("Try keeping the phone aside before bedtime.", phoneReminder.checklistPatchAction)
+
+        val stressReminder = NeuroscienceConstants.getReminderForContextTag("Stress or worries")
+        assertNotNull(stressReminder)
+        assertEquals("Try a calm, quiet wind-down activity.", stressReminder!!.checklistPatchAction)
+
+        val bedtimeReminder = NeuroscienceConstants.getReminderForContextTag("Bedtime changed")
+        assertNotNull(bedtimeReminder)
+        assertEquals("Choose a realistic bedtime for tonight.", bedtimeReminder!!.checklistPatchAction)
+
+        val wokeReminder = NeuroscienceConstants.getReminderForContextTag("Woke during the night")
+        assertNotNull(wokeReminder)
+        assertEquals(
+            "Record the experience without judging yourself. Notice whether it happens repeatedly.",
+            wokeReminder!!.checklistPatchAction
+        )
+
+        // For "Not sure / Other", do not invent a personalized explanation
+        assertNull(NeuroscienceConstants.getReminderForContextTag("Not sure / Other"))
+    }
+
+    @Test
+    fun noOldPhysicalRestrictionRecommendation_isDisplayedFromChecklistOrHistoricalRecords() {
+        // 1. Default checklist must contain only safe, practical sleep-routine choices
+        val checklistJoined = NeuroscienceConstants.DEFAULT_CHECKLIST_ITEMS.joinToString(" ").lowercase()
+        val unsafeKeywords = listOf(
+            "friction",
+            "snug",
+            "underwear",
+            "innerwear",
+            "nada",
+            "drawstring",
+            "knot",
+            "fixed hand",
+            "squat",
+            "thakan"
+        )
+        for (keyword in unsafeKeywords) {
+            assertFalse(
+                "Checklist must not contain unsafe restriction keyword '$keyword'",
+                checklistJoined.contains(keyword)
+            )
+        }
+
+        // 2. Historical logs with old unsafe tags must never display physical-restriction recommendations
+        val historicalLogsWithUnsafeTags = listOf(
+            DailyLogEntity(
+                dayNumber = 1,
+                status = "SYSTEM_PATCH_SLIP",
+                dateString = "01 Oct 2026",
+                rootCauseTagsCsv = "Loose Clothes / No Friction,Kam Physical Thakan,Late Mobile Use",
+                timestamp = 1000L
+            )
+        )
+        val state = NeuroResetViewModel.buildDashboardUiState(historicalLogsWithUnsafeTags)
+
+        // Unsafe tags are stripped; only the safe legacy tag ("Late Mobile Use" -> "Late phone use") produces a neutral reminder
+        assertEquals(1, state.activeDynamicPatches.size)
+        assertEquals("Late phone use", state.activeDynamicPatches.first().tag)
+        assertEquals(
+            "Try keeping the phone aside before bedtime.",
+            state.activeDynamicPatches.first().checklistPatchAction
+        )
+        assertFalse(state.triggerCounts.containsKey("Loose Clothes / No Friction"))
+        assertFalse(state.triggerCounts.containsKey("Kam Physical Thakan"))
+        assertEquals(
+            "Late phone use",
+            NeuroscienceConstants.sanitizeStoredContextCsvForDisplay(
+                "Loose Clothes / No Friction,Kam Physical Thakan,Late Mobile Use"
+            )
+        )
+
+        // 3. One-time preference schema version marker resets obsolete checklist selections while preserving user settings
+        val legacyPrefs = UserPreferencesState(
+            bedtimeHour = 23,
+            bedtimeMinute = 15,
+            soundEnabled = false,
+            vibrationEnabled = true,
+            pinCode = "4821",
+            checkedChecklistIndices = setOf(0, 1, 3),
+            dynamicPatchChecked = true,
+            checklistSchemaVersion = 1
+        )
+        val migratedPrefs = NeuroResetRepository.migrateUserPreferencesStateIfNeeded(
+            state = legacyPrefs,
+            savedSchemaVersion = 1
+        )
+        assertTrue("Obsolete checklist selections must be reset once on v1 -> v2 upgrade", migratedPrefs.checkedChecklistIndices.isEmpty())
+        assertFalse("Obsolete dynamic patch check must be reset once on v1 -> v2 upgrade", migratedPrefs.dynamicPatchChecked)
+        assertEquals(23, migratedPrefs.bedtimeHour)
+        assertEquals(15, migratedPrefs.bedtimeMinute)
+        assertFalse(migratedPrefs.soundEnabled)
+        assertTrue(migratedPrefs.vibrationEnabled)
+        assertEquals("4821", migratedPrefs.pinCode)
+        assertEquals(NeuroResetRepository.CURRENT_CHECKLIST_PREFS_VERSION, migratedPrefs.checklistSchemaVersion)
+    }
+
+    @Test
+    fun jsonExport_containsNoFabricatedNeuroscienceMetrics_andUsesTransparentFieldNames() {
+        val logs = listOf(
+            DailyLogEntity(
+                dayNumber = 1,
+                status = "CLEAN_NIGHT",
+                dateString = "10 Nov 2026",
+                rootCauseTagsCsv = ""
+            ),
+            DailyLogEntity(
+                dayNumber = 2,
+                status = "SYSTEM_PATCH_SLIP",
+                dateString = "11 Nov 2026",
+                rootCauseTagsCsv = "Loose Clothes / No Friction,Late Mobile Use"
+            )
+        )
+        val state = NeuroResetViewModel.buildDashboardUiState(logs)
+        val json = NeuroResetViewModel.formatExportSummaryJson(state)
+
+        // Must contain transparent, honest routine summary fields
+        assertTrue(json.contains("\"totalCheckInsRecorded\": 2"))
+        assertTrue(json.contains("\"routineFollowedCount\": 1"))
+        assertTrue(json.contains("\"routineNeedsAdjustmentCount\": 1"))
+        assertTrue(json.contains("\"unrecordedDaysCount\": 19"))
+        assertTrue(json.contains("\"status\": \"Routine Followed\""))
+        assertTrue(json.contains("\"status\": \"Routine Needs Adjustment\""))
+        assertTrue(json.contains("\"optionalContext\": \"Late phone use\""))
+
+        // Must NOT contain any fabricated neuroscience percentage metrics or unsafe legacy tags
+        val lowerJson = json.lowercase()
+        assertFalse(lowerJson.contains("oldpathway"))
+        assertFalse(lowerJson.contains("newcalmpathway"))
+        assertFalse(lowerJson.contains("synaptic"))
+        assertFalse(lowerJson.contains("synapse"))
+        assertFalse(lowerJson.contains("pruning"))
+        assertFalse(lowerJson.contains("cleannights"))
+        assertFalse(lowerJson.contains("systempatches"))
+        assertFalse(lowerJson.contains("loose clothes"))
+        assertFalse(lowerJson.contains("friction"))
+    }
 }
+

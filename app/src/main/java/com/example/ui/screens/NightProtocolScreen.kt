@@ -4,10 +4,8 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,17 +23,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AlarmAdd
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,11 +61,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import com.example.audio.HindiTtsState
 import com.example.audio.VoiceNetworkStatus
 import com.example.data.NeuroscienceConstants
@@ -109,7 +106,6 @@ fun NightProtocolScreen(
     onOpenNativeAlarmAtT45: () -> Unit,
     onToggleInAppAlarm: (Boolean) -> Unit
 ) {
-    val context = LocalContext.current
     val prefs = uiState.prefs
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -156,7 +152,7 @@ fun NightProtocolScreen(
                     ) {
                         Column {
                             Text(
-                                text = "NIGHT PROTOCOL SCHEDULE",
+                                text = "EVENING ROUTINE SCHEDULE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmAmber,
                                 fontWeight = FontWeight.Bold
@@ -195,7 +191,7 @@ fun NightProtocolScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // 3 Stage Pills Summary
+                    // 3 Practical Neutral Stage Pills Summary
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -204,21 +200,21 @@ fun NightProtocolScreen(
                             modifier = Modifier.weight(1f),
                             stageLabel = "T-45 MINS",
                             timeText = t45Formatted,
-                            subtitle = "Screen Cutoff",
+                            subtitle = "Reduce screen distractions",
                             accentColor = WarmAmber
                         )
                         ScheduleStagePill(
                             modifier = Modifier.weight(1f),
                             stageLabel = "T-15 MINS",
                             timeText = t15Formatted,
-                            subtitle = "Friction Lock",
+                            subtitle = "Begin a quiet wind-down routine",
                             accentColor = SoftEmerald
                         )
                         ScheduleStagePill(
                             modifier = Modifier.weight(1f),
                             stageLabel = "BEDTIME",
                             timeText = bedtimeFormatted,
-                            subtitle = "3m Rehearsal",
+                            subtitle = "Optional Hindi guided relaxation",
                             accentColor = WarmAmber
                         )
                     }
@@ -226,7 +222,7 @@ fun NightProtocolScreen(
             }
         }
 
-        // 2. Stage 1: T-45 Mins (Screen Cutoff Alert & In-App Alarm Scheduler + Failsafe Tip)
+        // 2. Stage 1: T-45 Mins (Reduce Screen Distractions)
         item {
             Card(
                 modifier = Modifier
@@ -246,25 +242,23 @@ fun NightProtocolScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                color = WarmAmberSurface,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.5f))
-                            ) {
-                                Text(
-                                    text = "STAGE 1 • $t45Formatted",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarmAmber,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
+                        Surface(
+                            color = WarmAmberSurface,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "STAGE 1 • $t45Formatted",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmAmber,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "In-App Alert",
+                                text = "In-App Reminder",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NightTextSecondary
                             )
@@ -285,7 +279,7 @@ fun NightProtocolScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "T-45 Mins: Screen Cutoff Alert",
+                        text = "T-45: Reduce screen distractions",
                         style = MaterialTheme.typography.titleMedium,
                         color = NightTextPrimary,
                         fontWeight = FontWeight.Bold
@@ -294,7 +288,7 @@ fun NightProtocolScreen(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Gentle chime & reminder to keep the phone away from the bed so dopamine & blue light don't trigger the old autopilot loop.",
+                        text = "Gentle chime and optional reminder to wrap up evening screen use and set your phone aside before bedtime.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )
@@ -368,7 +362,7 @@ fun NightProtocolScreen(
                         border = BorderStroke(1.dp, DarkSlateBorder)
                     ) {
                         Text(
-                            text = "Failsafe Tip: Set a native phone alarm for $t45Formatted (T-45 mins) titled 'Night Mode' so even if your screen is locked, you never miss the screen cutoff.",
+                            text = "Optional Tip: You can set a phone alarm for $t45Formatted (T-45 mins) as a reminder to begin winding down.",
                             style = MaterialTheme.typography.bodySmall,
                             color = NightTextSecondary,
                             modifier = Modifier.padding(10.dp)
@@ -378,7 +372,7 @@ fun NightProtocolScreen(
             }
         }
 
-        // 3. Stage 2: T-15 Mins (Physical Friction & Cooldown Checklist + Dynamic Patch Feature)
+        // 3. Stage 2: T-15 Mins (Quiet Wind-Down Routine Checklist + Optional Reminder for Tonight)
         item {
             ChecklistStageCard(
                 t15Formatted = t15Formatted,
@@ -391,7 +385,7 @@ fun NightProtocolScreen(
             )
         }
 
-        // 4. Stage 3: Bedtime (3-Minute Guided Mental Rehearsal Player + Dim Screen Mode)
+        // 4. Stage 3: Bedtime (Optional Hindi Guided Relaxation Player + Dim Screen Mode)
         item {
             GuidedRehearsalPlayerCard(
                 bedtimeFormatted = bedtimeFormatted,
@@ -509,7 +503,8 @@ private fun ScheduleStagePill(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = NightTextSecondary
+                color = NightTextSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }
@@ -525,7 +520,7 @@ private fun ChecklistStageCard(
     onToggleDynamicPatch: () -> Unit,
     onResetChecklist: () -> Unit
 ) {
-    val totalRequired = NeuroscienceConstants.DEFAULT_CHECKLIST_ITEMS.size +
+    val totalOptionalSteps = NeuroscienceConstants.DEFAULT_CHECKLIST_ITEMS.size +
         (if (activeDynamicPatches.isNotEmpty()) 1 else 0)
     val completedCount = checkedIndices.size +
         (if (activeDynamicPatches.isNotEmpty() && dynamicPatchChecked) 1 else 0)
@@ -537,7 +532,7 @@ private fun ChecklistStageCard(
         colors = CardDefaults.cardColors(containerColor = DarkSlateCard),
         border = BorderStroke(
             1.dp,
-            if (completedCount == totalRequired) SoftEmerald.copy(alpha = 0.7f) else DarkSlateBorder
+            if (completedCount == totalOptionalSteps) SoftEmerald.copy(alpha = 0.7f) else DarkSlateBorder
         ),
         shape = RoundedCornerShape(20.dp)
     ) {
@@ -567,9 +562,9 @@ private fun ChecklistStageCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "$completedCount / $totalRequired Done",
+                        text = "$completedCount / $totalOptionalSteps Checked",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (completedCount == totalRequired) SoftEmerald else NightTextSecondary
+                        color = if (completedCount == totalOptionalSteps) SoftEmerald else NightTextSecondary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(
@@ -589,15 +584,23 @@ private fun ChecklistStageCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "T-15 Mins: Physical Friction & Cooldown Checklist",
+                text = "T-15: Begin a quiet wind-down routine",
                 style = MaterialTheme.typography.titleMedium,
                 color = NightTextPrimary,
                 fontWeight = FontWeight.Bold
             )
 
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "Optional routine-support steps for a calm and comfortable sleeping environment.",
+                style = MaterialTheme.typography.bodySmall,
+                color = NightTextSecondary
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Dynamic Patch Feature: highlighted at the top of tonight's checklist if user logged a root cause after a slip
+            // Optional reminder for tonight based on user's selected optional context
             if (activeDynamicPatches.isNotEmpty()) {
                 Surface(
                     modifier = Modifier
@@ -615,7 +618,7 @@ private fun ChecklistStageCard(
                     ) {
                         Icon(
                             imageVector = if (dynamicPatchChecked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                            contentDescription = "Dynamic System Patch Checkbox",
+                            contentDescription = "Optional Reminder Checkbox",
                             tint = WarmAmber,
                             modifier = Modifier
                                 .size(24.dp)
@@ -625,23 +628,23 @@ private fun ChecklistStageCard(
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.Build,
+                                    imageVector = Icons.Default.Info,
                                     contentDescription = null,
                                     tint = WarmAmber,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "DYNAMIC SYSTEM PATCH (FROM MORNING LOG)",
+                                    text = "Optional reminder for tonight",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WarmAmber,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            activeDynamicPatches.forEach { patch ->
+                            activeDynamicPatches.forEach { reminder ->
                                 Text(
-                                    text = "• ${patch.checklistPatchTitle}: ${patch.checklistPatchAction}",
+                                    text = "• ${reminder.checklistPatchAction}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = UltraDimAmberText,
                                     fontWeight = FontWeight.Medium
@@ -655,7 +658,7 @@ private fun ChecklistStageCard(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // 4 Core Physical Friction & Cooldown Checklist Items
+            // 4 Safe, Practical Sleep-Routine Support Choices
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NeuroscienceConstants.DEFAULT_CHECKLIST_ITEMS.forEachIndexed { index, itemText ->
                     val isChecked = checkedIndices.contains(index)
@@ -746,7 +749,7 @@ private fun GuidedRehearsalPlayerCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.VolumeUp,
+                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = null,
                         tint = WarmAmber,
                         modifier = Modifier.size(16.dp)
@@ -763,7 +766,7 @@ private fun GuidedRehearsalPlayerCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "3-Minute Guided Mental Rehearsal Player",
+                text = "Bedtime: Optional Hindi guided relaxation",
                 style = MaterialTheme.typography.titleMedium,
                 color = NightTextPrimary,
                 fontWeight = FontWeight.Bold
@@ -816,12 +819,12 @@ private fun GuidedRehearsalPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Stop Rehearsal" else "Play Rehearsal",
+                        contentDescription = if (isPlaying) "Stop Relaxation Audio" else "Play Relaxation Audio",
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isPlaying) "Stop Audio" else "Play Rehearsal",
+                        text = if (isPlaying) "Stop Audio" else "Play Relaxation",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -877,7 +880,7 @@ private fun GuidedRehearsalPlayerCard(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(
-                    imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.Default.VolumeUp,
+                    imageVector = if (isPreviewPlaying) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = if (isPreviewPlaying) "Stop Hindi Voice Preview" else "Test Hindi Voice",
                     modifier = Modifier.size(18.dp)
                 )
@@ -1051,7 +1054,7 @@ private fun HindiVoiceStatusPanel(hindiTtsState: HindiTtsState) {
 }
 
 /**
- * Full-screen ultra-dim OLED black overlay for "Dim Screen Mode" during the 3-Minute Guided Mental Rehearsal,
+ * Full-screen ultra-dim OLED black overlay for "Dim Screen Mode" during the Hindi Guided Relaxation,
  * allowing the user to close their eyes with zero light emission and tap anywhere to wake.
  */
 @Composable

@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,14 +25,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NightlightRound
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -43,6 +38,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -79,11 +75,9 @@ import com.example.ui.theme.NightTextPrimary
 import com.example.ui.theme.NightTextSecondary
 import com.example.ui.theme.OledBackground
 import com.example.ui.theme.SoftEmerald
-import com.example.ui.theme.SoftEmeraldGlow
 import com.example.ui.theme.SoftEmeraldSurface
 import com.example.ui.theme.UltraDimAmberText
 import com.example.ui.theme.WarmAmber
-import com.example.ui.theme.WarmAmberGlow
 import com.example.ui.theme.WarmAmberSurface
 import com.example.viewmodel.DashboardUiState
 import com.example.viewmodel.DayCellModel
@@ -120,11 +114,11 @@ fun HomeDashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Hero Neural Pathway Header & Current Day / Phase Banner
+        // 1. Current Day & 21-Day Starter Routine Phase Banner
         item {
             CurrentDayPhaseBannerCard(
                 currentDay = uiState.currentDay,
-                cleanNights = uiState.cleanNightCount,
+                totalCheckIns = uiState.totalCheckInsCount,
                 activePhaseNumber = uiState.phaseInfo.phaseNumber,
                 selectedPhaseNumber = selectedPhasePreview,
                 displayedPhase = displayedPhase,
@@ -132,7 +126,7 @@ fun HomeDashboardScreen(
             )
         }
 
-        // 2. Quick Action Card: Emergency Urge Reset & Start Night Protocol
+        // 2. Quick Action Card: Calm Breathing Reset & Review Tonight's Routine
         item {
             QuickActionCard(
                 onJumpToEmergencyReset = onJumpToEmergencyReset,
@@ -140,17 +134,17 @@ fun HomeDashboardScreen(
             )
         }
 
-        // 3. Visual Synaptic Pruning Meter
+        // 3. Honest Routine Check-In Summary Card
         item {
-            SynapticPruningMeterCard(
-                oldPathwayPercent = uiState.oldPathwayTrafficPercent,
-                newCalmPathwayPercent = uiState.newCalmPathwayPercent,
-                cleanNights = uiState.cleanNightCount,
-                systemPatches = uiState.slipCount
+            RoutineCheckInSummaryCard(
+                totalCheckInsCount = uiState.totalCheckInsCount,
+                routineFollowedCount = uiState.routineFollowedCount,
+                routineNeedsAdjustmentCount = uiState.routineNeedsAdjustmentCount,
+                unrecordedDaysCount = uiState.unrecordedDaysCount
             )
         }
 
-        // 4. 21-Day Interactive Grid
+        // 4. 21-Day Interactive Routine Check-In Grid
         item {
             Interactive21DayGridCard(
                 daysGrid = uiState.daysGrid,
@@ -162,19 +156,19 @@ fun HomeDashboardScreen(
         }
     }
 
-    // Bottom Sheet to inspect or log any specific day from the 21-Day Interactive Grid
+    // Bottom Sheet to inspect or record a check-in for any day from the 21-Day Grid
     inspectedDayCell?.let { cell ->
+        val normalizedStatus = cell.status.normalized()
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var showSlipTagPicker by remember(cell.dayNumber) {
-            mutableStateOf(cell.status == DayStatus.SYSTEM_PATCH_SLIP)
+        var showAdjustmentContextPicker by remember(cell.dayNumber) {
+            mutableStateOf(normalizedStatus == DayStatus.ROUTINE_NEEDS_ADJUSTMENT)
         }
         val initialTags = remember(cell.log?.rootCauseTagsCsv) {
             cell.log?.rootCauseTagsCsv
                 ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
+                ?.mapNotNull { NeuroscienceConstants.normalizeContextTag(it) }
                 ?.toSet()
-                ?: setOf("Late Mobile Use")
+                ?: emptySet()
         }
         var selectedTags by remember(cell.dayNumber) { mutableStateOf(initialTags) }
 
@@ -194,9 +188,9 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Day ${cell.dayNumber} of 21 • Neural Log",
+                            text = "Day ${cell.dayNumber} of 21 • Routine Check-in",
                             style = MaterialTheme.typography.titleLarge,
                             color = NightTextPrimary,
                             fontWeight = FontWeight.Bold
@@ -209,15 +203,11 @@ fun HomeDashboardScreen(
                         )
                     }
 
-                    val statusBadgeText = when (cell.status) {
-                        DayStatus.CLEAN_NIGHT -> "CLEAN NIGHT"
-                        DayStatus.SYSTEM_PATCH_SLIP -> "SYSTEM PATCH"
-                        DayStatus.UPCOMING -> "UPCOMING"
-                    }
-                    val statusColor = when (cell.status) {
-                        DayStatus.CLEAN_NIGHT -> SoftEmerald
-                        DayStatus.SYSTEM_PATCH_SLIP -> WarmAmber
-                        DayStatus.UPCOMING -> NightTextMuted
+                    val statusBadgeText = normalizedStatus.displayLabel
+                    val statusColor = when (normalizedStatus) {
+                        DayStatus.ROUTINE_FOLLOWED -> SoftEmerald
+                        DayStatus.ROUTINE_NEEDS_ADJUSTMENT -> WarmAmber
+                        else -> NightTextMuted
                     }
                     Surface(
                         color = statusColor.copy(alpha = 0.16f),
@@ -247,7 +237,7 @@ fun HomeDashboardScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
-                            .testTag("sheet_clean_night_btn"),
+                            .testTag("sheet_routine_followed_btn"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SoftEmerald,
                             contentColor = OledBackground
@@ -256,25 +246,25 @@ fun HomeDashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Log Clean Night",
+                            contentDescription = "Routine Followed",
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Clean Night",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Routine Followed",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     OutlinedButton(
-                        onClick = { showSlipTagPicker = true },
+                        onClick = { showAdjustmentContextPicker = true },
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
-                            .testTag("sheet_system_patch_btn"),
+                            .testTag("sheet_routine_adjustment_btn"),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (showSlipTagPicker) WarmAmberSurface else Color.Transparent,
+                            containerColor = if (showAdjustmentContextPicker) WarmAmberSurface else Color.Transparent,
                             contentColor = WarmAmber
                         ),
                         border = BorderStroke(1.dp, WarmAmber),
@@ -282,19 +272,19 @@ fun HomeDashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Build,
-                            contentDescription = "System Patch",
+                            contentDescription = "Routine Needs Adjustment",
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "System Patch",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Routine Needs Adjustment",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                AnimatedVisibility(visible = showSlipTagPicker) {
+                AnimatedVisibility(visible = showAdjustmentContextPicker) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -306,7 +296,7 @@ fun HomeDashboardScreen(
                             border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.4f))
                         ) {
                             Text(
-                                text = "Zero Guilt Rule: Guilt se Cortisol badhta hai. Ek slip aapki purani synaptic pruning ko zero nahi karti — bas ek technician ki tarah bug fix karein.",
+                                text = "One difficult night does not mean failure or lost progress. You can record optional context below if helpful.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = UltraDimAmberText,
                                 modifier = Modifier.padding(12.dp)
@@ -316,18 +306,27 @@ fun HomeDashboardScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "Select Root Cause Trigger(s):",
+                            text = NeuroscienceConstants.OPTIONAL_CONTEXT_SECTION_LABEL,
                             style = MaterialTheme.typography.labelLarge,
+                            color = NightTextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = NeuroscienceConstants.OPTIONAL_CONTEXT_NOTE_TEXT,
+                            style = MaterialTheme.typography.bodySmall,
                             color = NightTextSecondary
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            NeuroscienceConstants.ROOT_CAUSE_TAGS.forEach { tag ->
+                            NeuroscienceConstants.OPTIONAL_CONTEXT_TAGS.forEach { tag ->
                                 val isSelected = selectedTags.contains(tag)
                                 FilterChip(
                                     selected = isSelected,
@@ -370,7 +369,7 @@ fun HomeDashboardScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("save_sheet_patch_btn"),
+                                .testTag("save_sheet_checkin_btn"),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = WarmAmber,
                                 contentColor = OledBackground
@@ -378,7 +377,7 @@ fun HomeDashboardScreen(
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Text(
-                                text = "Save System Patch & Inject Tonight's Fix",
+                                text = "Save Check-in",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -386,7 +385,7 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                if (cell.status != DayStatus.UPCOMING) {
+                if (normalizedStatus != DayStatus.UPCOMING) {
                     Spacer(modifier = Modifier.height(8.dp))
                     TextButton(
                         onClick = {
@@ -396,7 +395,7 @@ fun HomeDashboardScreen(
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
-                            text = "Clear Day ${cell.dayNumber} Log",
+                            text = "Clear Day ${cell.dayNumber} Check-in",
                             style = MaterialTheme.typography.labelMedium,
                             color = NightTextMuted
                         )
@@ -412,7 +411,7 @@ fun HomeDashboardScreen(
 @Composable
 private fun CurrentDayPhaseBannerCard(
     currentDay: Int,
-    cleanNights: Int,
+    totalCheckIns: Int,
     activePhaseNumber: Int,
     selectedPhaseNumber: Int,
     displayedPhase: com.example.viewmodel.PhaseInfo,
@@ -427,7 +426,6 @@ private fun CurrentDayPhaseBannerCard(
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Subtle Neural Pathway Hero Header with OLED Overlay
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -435,7 +433,7 @@ private fun CurrentDayPhaseBannerCard(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_synapse_1795840206395),
-                    contentDescription = "Neural Pathway Rewiring Illustration",
+                    contentDescription = "Calm Night Routine Illustration",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
@@ -472,14 +470,14 @@ private fun CurrentDayPhaseBannerCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Psychology,
+                                    imageVector = Icons.Default.NightlightRound,
                                     contentDescription = null,
                                     tint = SoftEmerald,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "21-DAY SYNAPTIC PROTOCOL",
+                                    text = "21-DAY SLEEP ROUTINE",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SoftEmerald,
                                     fontWeight = FontWeight.Bold
@@ -505,13 +503,13 @@ private fun CurrentDayPhaseBannerCard(
                             horizontalAlignment = Alignment.End
                         ) {
                             Text(
-                                text = "$cleanNights / 21",
+                                text = "$totalCheckIns / 21",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = SoftEmerald,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Clean Nights",
+                                text = "Check-ins Recorded",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NightTextSecondary
                             )
@@ -525,15 +523,14 @@ private fun CurrentDayPhaseBannerCard(
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
-                // Phase Selector Pills (Phase 1, Phase 2, Phase 3) so user can inspect all 3 phases anytime
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val phaseLabels = listOf(
-                        1 to "P1: Days 1–7",
-                        2 to "P2: Days 8–14",
-                        3 to "P3: Days 15–21"
+                        1 to "Days 1–7",
+                        2 to "Days 8–14",
+                        3 to "Days 15–21"
                     )
                     phaseLabels.forEach { (num, label) ->
                         val isSelected = selectedPhaseNumber == num
@@ -593,45 +590,32 @@ private fun CurrentDayPhaseBannerCard(
                     color = NightTextPrimary
                 )
 
-                // Visible Extinction Burst Info Badge for Phase 2 (or always inspectable when Phase 2 selected)
-                displayedPhase.extinctionBadge?.let { badgeText ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("extinction_burst_badge"),
-                        color = WarmAmberSurface,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.55f))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("program_starting_period_note"),
+                    color = DarkSlateElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, DarkSlateBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = "Extinction Burst Shield",
-                                tint = WarmAmber,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .padding(top = 2.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "EXTINCTION BURST SHIELD (DAYS 8–14)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = WarmAmber,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = badgeText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = UltraDimAmberText
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Program Note",
+                            tint = NightTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = displayedPhase.programNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NightTextSecondary
+                        )
                     }
                 }
             }
@@ -658,7 +642,7 @@ private fun QuickActionCard(
                 .padding(16.dp)
         ) {
             Text(
-                text = "QUICK PROTOCOL ACTIONS",
+                text = "QUICK ROUTINE ACTIONS",
                 style = MaterialTheme.typography.labelMedium,
                 color = NightTextSecondary
             )
@@ -682,12 +666,12 @@ private fun QuickActionCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.SelfImprovement,
-                        contentDescription = "Emergency Urge Reset",
+                        contentDescription = "Calm Breathing Reset",
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Emergency Urge Reset",
+                        text = "Calm Breathing Reset",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -708,12 +692,12 @@ private fun QuickActionCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.NightlightRound,
-                        contentDescription = "Start Night Protocol",
+                        contentDescription = "Review Tonight's Routine",
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Start Night Protocol",
+                        text = "Review Tonight's Routine",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -724,27 +708,16 @@ private fun QuickActionCard(
 }
 
 @Composable
-private fun SynapticPruningMeterCard(
-    oldPathwayPercent: Int,
-    newCalmPathwayPercent: Int,
-    cleanNights: Int,
-    systemPatches: Int
+private fun RoutineCheckInSummaryCard(
+    totalCheckInsCount: Int,
+    routineFollowedCount: Int,
+    routineNeedsAdjustmentCount: Int,
+    unrecordedDaysCount: Int
 ) {
-    val animatedOldFraction by animateFloatAsState(
-        targetValue = (oldPathwayPercent / 100f).coerceIn(0.04f, 1f),
-        animationSpec = tween(durationMillis = 600),
-        label = "oldPathwayAnim"
-    )
-    val animatedNewFraction by animateFloatAsState(
-        targetValue = (newCalmPathwayPercent / 100f).coerceIn(0.06f, 1f),
-        animationSpec = tween(durationMillis = 600),
-        label = "newPathwayAnim"
-    )
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("synaptic_pruning_meter_card"),
+            .testTag("routine_checkin_summary_card"),
         colors = CardDefaults.cardColors(containerColor = DarkSlateCard),
         border = BorderStroke(1.dp, DarkSlateBorder),
         shape = RoundedCornerShape(20.dp)
@@ -761,145 +734,117 @@ private fun SynapticPruningMeterCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Bolt,
+                        imageVector = Icons.Default.FactCheck,
                         contentDescription = null,
                         tint = SoftEmerald,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Visual Synaptic Pruning Meter",
+                        text = "MY ROUTINE CHECK-IN SUMMARY",
                         style = MaterialTheme.typography.titleMedium,
                         color = NightTextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
-                    text = "Neuroplasticity",
+                    text = "Self-Reported",
                     style = MaterialTheme.typography.labelSmall,
                     color = NightTextMuted
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Old Pathway Traffic (gradually fades/shrinks as clean nights increase)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Old Pathway Traffic",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NightTextSecondary
-                )
-                Text(
-                    text = "$oldPathwayPercent% (Weakening)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = WarmAmber.copy(alpha = (0.45f + 0.55f * animatedOldFraction).coerceIn(0.4f, 1f))
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(DarkSlateElevated)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedOldFraction)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    WarmAmber.copy(alpha = 0.35f),
-                                    WarmAmber.copy(alpha = (0.4f + 0.5f * animatedOldFraction).coerceIn(0.35f, 0.9f))
-                                )
-                            )
-                        )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Har clean night ke saath purana Autopilot Loop fade aur shrink hota hai.",
-                style = MaterialTheme.typography.bodySmall,
-                color = NightTextMuted
+            SummaryStatRow(
+                label = "Total check-ins recorded",
+                valueText = "$totalCheckInsCount of 21 days",
+                valueColor = NightTextPrimary,
+                testTag = "summary_total_checkins"
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(
+                color = DarkSlateBorder,
+                modifier = Modifier.padding(vertical = 10.dp)
+            )
 
-            // 2. New Calm Pathway (grows stronger and brighter)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "New Calm Pathway",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NightTextPrimary,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "$newCalmPathwayPercent% (Myelinating)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SoftEmerald
-                )
-            }
+            SummaryStatRow(
+                label = "Routine Followed",
+                valueText = "$routineFollowedCount",
+                valueColor = SoftEmerald,
+                testTag = "summary_routine_followed"
+            )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(
+                color = DarkSlateBorder,
+                modifier = Modifier.padding(vertical = 10.dp)
+            )
 
-            Box(
+            SummaryStatRow(
+                label = "Routine Needs Adjustment",
+                valueText = "$routineNeedsAdjustmentCount",
+                valueColor = WarmAmber,
+                testTag = "summary_routine_needs_adjustment"
+            )
+
+            HorizontalDivider(
+                color = DarkSlateBorder,
+                modifier = Modifier.padding(vertical = 10.dp)
+            )
+
+            SummaryStatRow(
+                label = "Days with no recorded check-in",
+                valueText = "$unrecordedDaysCount",
+                valueColor = NightTextSecondary,
+                testTag = "summary_unrecorded_days"
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Surface(
+                color = DarkSlateElevated,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, DarkSlateBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(DarkSlateElevated)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedNewFraction)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    SoftEmerald.copy(alpha = 0.7f),
-                                    SoftEmerald
-                                )
-                            )
-                        )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .testTag("routine_summary_disclaimer")
             ) {
                 Text(
-                    text = "Deep sleep & physical friction synapse lock.",
+                    text = NeuroscienceConstants.ROUTINE_SUMMARY_DISCLAIMER_TEXT,
                     style = MaterialTheme.typography.bodySmall,
-                    color = NightTextMuted
+                    color = NightTextSecondary,
+                    modifier = Modifier.padding(12.dp)
                 )
-                if (systemPatches > 0) {
-                    Text(
-                        text = "$systemPatches Patch(es) Active",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WarmAmber
-                    )
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun SummaryStatRow(
+    label: String,
+    valueText: String,
+    valueColor: Color,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = NightTextSecondary
+        )
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.titleMedium,
+            color = valueColor,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -929,13 +874,13 @@ private fun Interactive21DayGridCard(
             ) {
                 Column {
                     Text(
-                        text = "21-Day Rewiring Matrix",
+                        text = "21-Day Routine Check-In Log",
                         style = MaterialTheme.typography.titleMedium,
                         color = NightTextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Tap any day cell to log or inspect System Patch",
+                        text = "Tap any day to record or review your routine check-in",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )
@@ -944,25 +889,24 @@ private fun Interactive21DayGridCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Legend Row: Clean Night (emerald), System Patch/Slip (soft amber), Upcoming
+            // Legend Row: Routine Followed (emerald), Routine Needs Adjustment (soft amber), No Check-in
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LegendDot(color = SoftEmerald, label = "Clean Night")
-                LegendDot(color = WarmAmber, label = "System Patch / Slip")
-                LegendDot(color = DarkSlateBorder, label = "Upcoming")
+                LegendDot(color = SoftEmerald, label = "Routine Followed")
+                LegendDot(color = WarmAmber, label = "Routine Needs Adjustment")
+                LegendDot(color = DarkSlateBorder, label = "No Check-in")
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3 rows of 7 days (Phase 1, Phase 2, Phase 3)
             val weeks = daysGrid.chunked(7)
             val weekTitles = listOf(
-                "PHASE 1 • AUTOPILOT TODNA (DAYS 1–7)",
-                "PHASE 2 • EXTINCTION BURST SHIELD (DAYS 8–14)",
-                "PHASE 3 • NAYA PATHWAY LOCK (DAYS 15–21)"
+                "DAYS 1–7 • NOTICE YOUR ROUTINE",
+                "DAYS 8–14 • TRY SMALL ADJUSTMENTS",
+                "DAYS 15–21 • CONTINUE WHAT HELPS"
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -978,22 +922,23 @@ private fun Interactive21DayGridCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             weekCells.forEach { cell ->
+                                val normalizedStatus = cell.status.normalized()
                                 val isCurrentDay = cell.dayNumber == currentDay
-                                val bgColor = when (cell.status) {
-                                    DayStatus.CLEAN_NIGHT -> SoftEmeraldSurface
-                                    DayStatus.SYSTEM_PATCH_SLIP -> WarmAmberSurface
-                                    DayStatus.UPCOMING -> DarkSlateElevated
+                                val bgColor = when (normalizedStatus) {
+                                    DayStatus.ROUTINE_FOLLOWED -> SoftEmeraldSurface
+                                    DayStatus.ROUTINE_NEEDS_ADJUSTMENT -> WarmAmberSurface
+                                    else -> DarkSlateElevated
                                 }
                                 val borderColor = when {
-                                    cell.status == DayStatus.CLEAN_NIGHT -> SoftEmerald
-                                    cell.status == DayStatus.SYSTEM_PATCH_SLIP -> WarmAmber
+                                    normalizedStatus == DayStatus.ROUTINE_FOLLOWED -> SoftEmerald
+                                    normalizedStatus == DayStatus.ROUTINE_NEEDS_ADJUSTMENT -> WarmAmber
                                     isCurrentDay -> WarmAmber.copy(alpha = 0.75f)
                                     else -> DarkSlateBorder
                                 }
-                                val textColor = when (cell.status) {
-                                    DayStatus.CLEAN_NIGHT -> SoftEmerald
-                                    DayStatus.SYSTEM_PATCH_SLIP -> WarmAmber
-                                    DayStatus.UPCOMING -> if (isCurrentDay) NightTextPrimary else NightTextSecondary
+                                val textColor = when (normalizedStatus) {
+                                    DayStatus.ROUTINE_FOLLOWED -> SoftEmerald
+                                    DayStatus.ROUTINE_NEEDS_ADJUSTMENT -> WarmAmber
+                                    else -> if (isCurrentDay) NightTextPrimary else NightTextSecondary
                                 }
 
                                 Box(
@@ -1021,7 +966,7 @@ private fun Interactive21DayGridCard(
                                             color = textColor,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        if (cell.status != DayStatus.UPCOMING) {
+                                        if (normalizedStatus != DayStatus.UPCOMING) {
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Box(
                                                 modifier = Modifier

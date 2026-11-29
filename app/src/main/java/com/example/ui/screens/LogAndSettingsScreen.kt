@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FileCopy
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -102,8 +103,8 @@ fun LogAndSettingsScreen(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var isSlipExpanded by remember { mutableStateOf(false) }
-    var selectedRootCauses by remember { mutableStateOf(setOf("Late Mobile Use")) }
+    var isAdjustmentExpanded by remember { mutableStateOf(false) }
+    var selectedOptionalContexts by remember { mutableStateOf(emptySet<String>()) }
 
     var showTimePickerDialog by remember { mutableStateOf(false) }
     var showPinSetupDialog by remember { mutableStateOf(false) }
@@ -121,7 +122,7 @@ fun LogAndSettingsScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. 10-Second Morning Technician Check-In Card
+        // 1. Daily Routine Check-In Card
         item {
             Card(
                 modifier = Modifier
@@ -143,14 +144,14 @@ fun LogAndSettingsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "10-SECOND MORNING TECHNICIAN CHECK-IN",
+                                text = "DAILY ROUTINE CHECK-IN",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SoftEmerald,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Day ${uiState.currentDay} Morning Log",
+                                text = "Day ${uiState.currentDay} Check-in",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = NightTextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -173,16 +174,16 @@ fun LogAndSettingsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Option 1: Clean Night (Synapse Weakened)
+                    // Option 1: Routine Followed
                     Button(
                         onClick = {
-                            isSlipExpanded = false
+                            isAdjustmentExpanded = false
                             onLogCleanNight()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
-                            .testTag("btn_log_clean_night"),
+                            .testTag("btn_log_routine_followed"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SoftEmerald,
                             contentColor = OledBackground
@@ -191,12 +192,12 @@ fun LogAndSettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Clean Night",
+                            contentDescription = "Routine Followed",
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Clean Night (Synapse Weakened)",
+                            text = "Routine Followed",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -204,15 +205,15 @@ fun LogAndSettingsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Option 2: Slip Happened (System Patch)
+                    // Option 2: Routine Needs Adjustment
                     OutlinedButton(
-                        onClick = { isSlipExpanded = !isSlipExpanded },
+                        onClick = { isAdjustmentExpanded = !isAdjustmentExpanded },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
-                            .testTag("btn_log_slip_system_patch"),
+                            .testTag("btn_log_routine_needs_adjustment"),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (isSlipExpanded) WarmAmberSurface else DarkSlateElevated,
+                            containerColor = if (isAdjustmentExpanded) WarmAmberSurface else DarkSlateElevated,
                             contentColor = WarmAmber
                         ),
                         border = BorderStroke(1.2.dp, WarmAmber),
@@ -220,19 +221,19 @@ fun LogAndSettingsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Build,
-                            contentDescription = "Slip Happened System Patch",
+                            contentDescription = "Routine Needs Adjustment",
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Slip Happened (System Patch)",
+                            text = "Routine Needs Adjustment",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    // Expanded Zero-Guilt Message & Multi-Select Root Cause Tags
-                    AnimatedVisibility(visible = isSlipExpanded) {
+                    // Expanded Non-Judgmental Support Note & Optional Context Observations
+                    AnimatedVisibility(visible = isAdjustmentExpanded) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -241,21 +242,21 @@ fun LogAndSettingsScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("zero_guilt_rule_banner"),
+                                    .testTag("supportive_adjustment_banner"),
                                 color = WarmAmberSurface,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.6f))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
-                                        text = "ZERO GUILT RULE • CORTISOL SHIELD",
+                                        text = "NON-JUDGMENTAL SELF-TRACKING",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = WarmAmber,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Zero Guilt Rule: Guilt se Cortisol badhta hai. Ek slip aapki purani synaptic pruning ko zero nahi karti — bas ek technician ki tarah bug fix karein.",
+                                        text = "One difficult night does not mean failure or lost progress. Record your check-in honestly and adjust your routine at your own pace.",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = UltraDimAmberText
                                     )
@@ -265,12 +266,14 @@ fun LogAndSettingsScreen(
                             Spacer(modifier = Modifier.height(14.dp))
 
                             Text(
-                                text = "Quick-Select Root Cause Tags (Multi-Select):",
+                                text = NeuroscienceConstants.OPTIONAL_CONTEXT_SECTION_LABEL,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = NightTextPrimary
+                                color = NightTextPrimary,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Saving automatically injects the matching fix into tonight's Night Protocol checklist.",
+                                text = NeuroscienceConstants.OPTIONAL_CONTEXT_NOTE_TEXT,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NightTextSecondary
                             )
@@ -281,15 +284,15 @@ fun LogAndSettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                NeuroscienceConstants.ROOT_CAUSE_TAGS.forEach { tag ->
-                                    val isSelected = selectedRootCauses.contains(tag)
+                                NeuroscienceConstants.OPTIONAL_CONTEXT_TAGS.forEach { tag ->
+                                    val isSelected = selectedOptionalContexts.contains(tag)
                                     FilterChip(
                                         selected = isSelected,
                                         onClick = {
-                                            selectedRootCauses = if (isSelected) {
-                                                selectedRootCauses - tag
+                                            selectedOptionalContexts = if (isSelected) {
+                                                selectedOptionalContexts - tag
                                             } else {
-                                                selectedRootCauses + tag
+                                                selectedOptionalContexts + tag
                                             }
                                         },
                                         label = {
@@ -311,7 +314,7 @@ fun LogAndSettingsScreen(
                                             borderColor = DarkSlateBorder,
                                             selectedBorderColor = WarmAmber
                                         ),
-                                        modifier = Modifier.testTag("root_cause_chip_$tag")
+                                        modifier = Modifier.testTag("optional_context_chip_$tag")
                                     )
                                 }
                             }
@@ -320,13 +323,14 @@ fun LogAndSettingsScreen(
 
                             Button(
                                 onClick = {
-                                    onLogSlipWithPatches(selectedRootCauses)
-                                    isSlipExpanded = false
+                                    onLogSlipWithPatches(selectedOptionalContexts)
+                                    selectedOptionalContexts = emptySet()
+                                    isAdjustmentExpanded = false
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp)
-                                    .testTag("btn_save_system_patch"),
+                                    .testTag("btn_save_checkin"),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = WarmAmber,
                                     contentColor = OledBackground
@@ -334,7 +338,7 @@ fun LogAndSettingsScreen(
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
-                                    text = "Save System Patch & Inject Tonight's Fix",
+                                    text = "Save Check-in",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -345,12 +349,12 @@ fun LogAndSettingsScreen(
             }
         }
 
-        // 2. History & Insights Card
+        // 2. Check-in History & Optional Context Card
         item {
             HistoryAndInsightsCard(
                 allLogs = uiState.allLogs,
-                mostFrequentTrigger = uiState.mostFrequentTrigger,
-                triggerCounts = uiState.triggerCounts
+                mostFrequentContext = uiState.mostFrequentTrigger,
+                contextCounts = uiState.triggerCounts
             )
         }
 
@@ -369,6 +373,11 @@ fun LogAndSettingsScreen(
                 onExportClick = { showExportDialog = true },
                 onResetClick = { showResetConfirmDialog = true }
             )
+        }
+
+        // 4. Support Disclaimer Card
+        item {
+            SupportDisclaimerCard()
         }
     }
 
@@ -518,7 +527,7 @@ fun LogAndSettingsScreen(
             containerColor = DarkSlateCard,
             titleContentColor = NightTextPrimary,
             title = {
-                Text("Offline Data Export (JSON)", fontWeight = FontWeight.Bold)
+                Text("Offline Check-in Export (JSON)", fontWeight = FontWeight.Bold)
             },
             text = {
                 Surface(
@@ -572,11 +581,11 @@ fun LogAndSettingsScreen(
             containerColor = DarkSlateCard,
             titleContentColor = NightTextPrimary,
             title = {
-                Text("Reset 21-Day Cycle Data?", fontWeight = FontWeight.Bold)
+                Text("Reset 21-Day Check-In Data?", fontWeight = FontWeight.Bold)
             },
             text = {
                 Text(
-                    text = "This will clear all logged nights, root cause tags, and tonight's checklist progress from offline storage.",
+                    text = "This will clear all recorded check-ins, optional context observations, and tonight's checklist selections from offline storage.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NightTextSecondary
                 )
@@ -607,8 +616,8 @@ fun LogAndSettingsScreen(
 @Composable
 private fun HistoryAndInsightsCard(
     allLogs: List<DailyLogEntity>,
-    mostFrequentTrigger: String?,
-    triggerCounts: Map<String, Int>
+    mostFrequentContext: String?,
+    contextCounts: Map<String, Int>
 ) {
     Card(
         modifier = Modifier
@@ -632,7 +641,7 @@ private fun HistoryAndInsightsCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "History & Pattern Insights",
+                    text = "Check-in History & Optional Context",
                     style = MaterialTheme.typography.titleMedium,
                     color = NightTextPrimary,
                     fontWeight = FontWeight.Bold
@@ -641,44 +650,50 @@ private fun HistoryAndInsightsCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Most Frequent Trigger Tag Spotlight
+            // Most Frequent Optional Context Observation Spotlight
             Surface(
-                color = if (mostFrequentTrigger != null) WarmAmberSurface else DarkSlateElevated,
+                color = if (mostFrequentContext != null) WarmAmberSurface else DarkSlateElevated,
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(
                     1.dp,
-                    if (mostFrequentTrigger != null) WarmAmber.copy(alpha = 0.5f) else DarkSlateBorder
+                    if (mostFrequentContext != null) WarmAmber.copy(alpha = 0.5f) else DarkSlateBorder
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "MOST FREQUENT ROOT CAUSE TRIGGER",
+                        text = "MOST FREQUENT OPTIONAL CONTEXT",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (mostFrequentTrigger != null) WarmAmber else NightTextMuted,
+                        color = if (mostFrequentContext != null) WarmAmber else NightTextMuted,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    if (mostFrequentTrigger != null) {
-                        val count = triggerCounts[mostFrequentTrigger] ?: 1
+                    if (mostFrequentContext != null) {
+                        val count = contextCounts[mostFrequentContext] ?: 1
                         Text(
-                            text = "$mostFrequentTrigger ($count time${if (count > 1) "s" else ""})",
+                            text = "$mostFrequentContext ($count check-in${if (count > 1) "s" else ""})",
                             style = MaterialTheme.typography.titleMedium,
                             color = UltraDimAmberText,
                             fontWeight = FontWeight.Bold
                         )
-                        val patch = NeuroscienceConstants.PATCH_MAP[mostFrequentTrigger]
-                        patch?.let {
+                        val reminder = NeuroscienceConstants.getReminderForContextTag(mostFrequentContext)
+                        reminder?.let {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Active Counter-Measure: ${it.checklistPatchAction}",
+                                text = "${it.checklistPatchTitle}: ${it.checklistPatchAction}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NightTextSecondary
                             )
                         }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = NeuroscienceConstants.OPTIONAL_CONTEXT_NOTE_TEXT,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NightTextMuted
+                        )
                     } else {
                         Text(
-                            text = "No slip triggers logged yet — Keep building your clean pathway!",
+                            text = "No optional context observations recorded yet.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = NightTextSecondary
                         )
@@ -689,7 +704,7 @@ private fun HistoryAndInsightsCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "PAST CHECK-IN LOGS (${allLogs.size})",
+                text = "RECORDED CHECK-INS (${allLogs.size})",
                 style = MaterialTheme.typography.labelSmall,
                 color = NightTextMuted
             )
@@ -704,7 +719,7 @@ private fun HistoryAndInsightsCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Abhi tak koi morning check-in log nahi hai. Upar Clean Night ya System Patch button dabayein.",
+                        text = "No check-ins recorded yet. Use the Routine Followed or Routine Needs Adjustment buttons above.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary,
                         modifier = Modifier.padding(14.dp)
@@ -713,13 +728,17 @@ private fun HistoryAndInsightsCard(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     allLogs.take(10).forEach { log ->
-                        val isClean = log.status == DayStatus.CLEAN_NIGHT.name
+                        val isFollowed = DayStatus.isRoutineFollowed(log.status)
+                        val displayLabel = DayStatus.toDisplayLabel(log.status)
+                        val safeContextDisplay = NeuroscienceConstants.sanitizeStoredContextCsvForDisplay(
+                            log.rootCauseTagsCsv
+                        )
                         Surface(
                             color = DarkSlateElevated,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (isClean) SoftEmerald.copy(alpha = 0.4f) else WarmAmber.copy(alpha = 0.4f)
+                                if (isFollowed) SoftEmerald.copy(alpha = 0.4f) else WarmAmber.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -745,10 +764,10 @@ private fun HistoryAndInsightsCard(
                                             color = NightTextMuted
                                         )
                                     }
-                                    if (!isClean && log.rootCauseTagsCsv.isNotBlank()) {
+                                    if (!isFollowed && safeContextDisplay.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
-                                            text = "Triggers: ${log.rootCauseTagsCsv}",
+                                            text = "Optional Context: $safeContextDisplay",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = UltraDimAmberText
                                         )
@@ -756,13 +775,13 @@ private fun HistoryAndInsightsCard(
                                 }
 
                                 Surface(
-                                    color = if (isClean) SoftEmeraldSurface else WarmAmberSurface,
+                                    color = if (isFollowed) SoftEmeraldSurface else WarmAmberSurface,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
-                                        text = if (isClean) "CLEAN NIGHT" else "SYSTEM PATCH",
+                                        text = displayLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isClean) SoftEmerald else WarmAmber,
+                                        color = if (isFollowed) SoftEmerald else WarmAmber,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
@@ -839,7 +858,7 @@ private fun SettingsCard(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Calculates T-45m screen cutoff & T-15m friction checklist",
+                        text = "Calculates T-45m screen reminder & T-15m wind-down routine",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )
@@ -919,7 +938,7 @@ private fun SettingsCard(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Synced with Physiological Sigh breathing transitions",
+                        text = "Synced with guided breathing transitions",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )
@@ -1044,6 +1063,49 @@ private fun SettingsCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Reset Data", style = MaterialTheme.typography.labelLarge)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportDisclaimerCard() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("support_disclaimer_card"),
+        colors = CardDefaults.cardColors(containerColor = DarkSlateCard),
+        border = BorderStroke(1.dp, DarkSlateBorder),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Default.Info,
+                contentDescription = "Support Disclaimer",
+                tint = NightTextSecondary,
+                modifier = Modifier
+                    .size(20.dp)
+                    .padding(top = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "IMPORTANT SUPPORT INFORMATION",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NightTextSecondary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = NeuroscienceConstants.SUPPORT_DISCLAIMER_TEXT,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NightTextSecondary
+                )
             }
         }
     }

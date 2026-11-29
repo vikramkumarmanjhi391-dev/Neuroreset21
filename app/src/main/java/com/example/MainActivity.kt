@@ -326,7 +326,7 @@ private fun NeuroResetTopHeader(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Sleep & Habit Rewiring Companion",
+                            text = "Sleep Routine & Self-Tracking Companion",
                             style = MaterialTheme.typography.bodySmall,
                             color = NightTextSecondary
                         )

@@ -14,47 +14,130 @@ data class RootCausePatchInfo(
 )
 
 object NeuroscienceConstants {
-    val ROOT_CAUSE_TAGS = listOf(
-        "Late Mobile Use",
+    const val ROUTINE_SUMMARY_DISCLAIMER_TEXT =
+        "This summary reflects only the check-ins you record. It does not measure brain activity or diagnose sleep conditions."
+
+    const val PROGRAM_21_DAY_NOTE_TEXT =
+        "21 days is a guided starting period. Individual experiences and progress can vary."
+
+    const val OPTIONAL_CONTEXT_SECTION_LABEL =
+        "What might have affected your routine? (Optional)"
+
+    const val OPTIONAL_CONTEXT_NOTE_TEXT =
+        "These are personal observations, not verified causes."
+
+    const val SUPPORT_DISCLAIMER_TEXT =
+        "NeuroReset is a personal routine and self-tracking companion. It does not diagnose or treat medical or sleep conditions, measure brain changes, or guarantee a particular outcome. If sleep-related experiences happen repeatedly, cause distress, or disrupt sleep, consider discussing them with a trusted adult and a qualified healthcare professional."
+
+    val OPTIONAL_CONTEXT_TAGS = listOf(
+        "Late phone use",
+        "Stress or worries",
+        "Bedtime changed",
+        "Woke during the night",
+        "Not sure / Other"
+    )
+
+    // Backward-compatible alias for UI / tests referencing ROOT_CAUSE_TAGS
+    val ROOT_CAUSE_TAGS: List<String> = OPTIONAL_CONTEXT_TAGS
+
+    private val LEGACY_UNSAFE_TAGS = setOf(
         "Loose Clothes / No Friction",
-        "Kam Physical Thakan",
-        "High Stress",
-        "Late Sleep"
+        "Kam Physical Thakan"
+    )
+
+    private val LEGACY_SAFE_TAG_ALIASES = mapOf(
+        "Late Mobile Use" to "Late phone use",
+        "High Stress" to "Stress or worries",
+        "Late Sleep" to "Bedtime changed"
     )
 
     val PATCH_MAP: Map<String, RootCausePatchInfo> = mapOf(
-        "Late Mobile Use" to RootCausePatchInfo(
-            tag = "Late Mobile Use",
-            checklistPatchTitle = "SYSTEM PATCH: Late Mobile Cutoff",
-            checklistPatchAction = "T-45 mins par phone ko bistar se kam se kam 6 feet door table par rakhein — charging bed ke paas bilkul nahi."
+        "Late phone use" to RootCausePatchInfo(
+            tag = "Late phone use",
+            checklistPatchTitle = "Optional reminder for tonight",
+            checklistPatchAction = "Try keeping the phone aside before bedtime."
         ),
-        "Loose Clothes / No Friction" to RootCausePatchInfo(
-            tag = "Loose Clothes / No Friction",
-            checklistPatchTitle = "SYSTEM PATCH: High Physical Friction Lock",
-            checklistPatchAction = "Snug fitting innerwear + lower/pajama ka nada double-knot mein dhang se bandhein taaki ardhnidra mein haath turant ruke."
+        "Stress or worries" to RootCausePatchInfo(
+            tag = "Stress or worries",
+            checklistPatchTitle = "Optional reminder for tonight",
+            checklistPatchAction = "Try a calm, quiet wind-down activity."
         ),
-        "Kam Physical Thakan" to RootCausePatchInfo(
-            tag = "Kam Physical Thakan",
-            checklistPatchTitle = "SYSTEM PATCH: Somatic Energy Discharge",
-            checklistPatchAction = "Sone se 20 min pehle 15 slow squats ya 2-min calf stretch karein taaki body deep slow-wave sleep mein jaldi utre."
+        "Bedtime changed" to RootCausePatchInfo(
+            tag = "Bedtime changed",
+            checklistPatchTitle = "Optional reminder for tonight",
+            checklistPatchAction = "Choose a realistic bedtime for tonight."
         ),
-        "High Stress" to RootCausePatchInfo(
-            tag = "High Stress",
-            checklistPatchTitle = "SYSTEM PATCH: Cortisol Downshift",
-            checklistPatchAction = "Bistar par letne se pehle 3 Physiological Sigh cycles karein aur thande paani se haath-pair dho kar vagus nerve calm karein."
-        ),
-        "Late Sleep" to RootCausePatchInfo(
-            tag = "Late Sleep",
-            checklistPatchTitle = "SYSTEM PATCH: Sleep Window Anchor",
-            checklistPatchAction = "Target bedtime se 15 min pehle kamre ki main light band karein; melatonin spike miss hone se autopilot loop active hota hai."
+        "Woke during the night" to RootCausePatchInfo(
+            tag = "Woke during the night",
+            checklistPatchTitle = "Optional reminder for tonight",
+            checklistPatchAction = "Record the experience without judging yourself. Notice whether it happens repeatedly."
         )
     )
 
+    /**
+     * Returns true if a historical stored tag refers to removed unsafe physical-restriction
+     * or forced-exhaustion recommendations.
+     */
+    fun isUnsafeLegacyContextTag(rawTag: String): Boolean {
+        val trimmed = rawTag.trim()
+        if (trimmed.isEmpty()) return false
+        if (LEGACY_UNSAFE_TAGS.any { it.equals(trimmed, ignoreCase = true) }) return true
+        val lower = trimmed.lowercase()
+        return lower.contains("loose clothes") ||
+            lower.contains("friction") ||
+            lower.contains("thakan") ||
+            lower.contains("drawstring") ||
+            lower.contains("nada") ||
+            lower.contains("squat")
+    }
+
+    /**
+     * Normalizes a stored context tag for safe display, mapping legacy safe tags to the new
+     * neutral labels and filtering out any legacy unsafe physical-restriction tags.
+     */
+    fun normalizeContextTag(rawTag: String): String? {
+        val trimmed = rawTag.trim()
+        if (trimmed.isEmpty()) return null
+        if (isUnsafeLegacyContextTag(trimmed)) return null
+        LEGACY_SAFE_TAG_ALIASES.entries.firstOrNull { it.key.equals(trimmed, ignoreCase = true) }?.let {
+            return it.value
+        }
+        OPTIONAL_CONTEXT_TAGS.firstOrNull { it.equals(trimmed, ignoreCase = true) }?.let {
+            return it
+        }
+        return trimmed
+    }
+
+    /**
+     * Looks up a neutral optional reminder for a stored or selected context tag.
+     * - Returns null for "Not sure / Other" (never invents a personalized explanation).
+     * - Returns null for any legacy unsafe physical-restriction tag.
+     */
+    fun getReminderForContextTag(rawTag: String): RootCausePatchInfo? {
+        val normalized = normalizeContextTag(rawTag) ?: return null
+        if (normalized.equals("Not sure / Other", ignoreCase = true)) {
+            return null
+        }
+        return PATCH_MAP[normalized]
+    }
+
+    /**
+     * Sanitizes a comma-separated stored tag string from a daily log entity so historical
+     * unsafe physical-restriction tags are never displayed.
+     */
+    fun sanitizeStoredContextCsvForDisplay(rawCsv: String): String {
+        if (rawCsv.isBlank()) return ""
+        return rawCsv.split(",")
+            .mapNotNull { normalizeContextTag(it) }
+            .distinct()
+            .joinToString(", ")
+    }
+
     val DEFAULT_CHECKLIST_ITEMS = listOf(
-        "Haath, pair aur chehra thande/normal paani se dhoya & washroom done",
-        "Physical Friction: Snug underwear + pajama/lower ka nada dhang se bandha",
-        "Paani ki bottle bistar ke paas rakhi",
-        "Phone bistar se door table par & fixed hand posture ready"
+        "Keep a realistic and consistent bedtime",
+        "Choose a quiet, relaxing wind-down activity",
+        "Put the phone aside before bedtime if it helps reduce distractions",
+        "Make sure the sleeping environment is comfortable and safe"
     )
 
     val REHEARSAL_PARAGRAPHS = listOf(
@@ -77,7 +160,8 @@ data class UserPreferencesState(
     val inAppAlarmEnabled: Boolean = true,
     val pinCode: String = "", // Empty if PIN lock is disabled
     val checkedChecklistIndices: Set<Int> = emptySet(),
-    val dynamicPatchChecked: Boolean = false
+    val dynamicPatchChecked: Boolean = false,
+    val checklistSchemaVersion: Int = NeuroResetRepository.CURRENT_CHECKLIST_PREFS_VERSION
 )
 
 class NeuroResetRepository(
@@ -89,13 +173,21 @@ class NeuroResetRepository(
 
     val allLogs: Flow<List<DailyLogEntity>> = dailyLogDao.getAllLogs()
 
-    private val _prefsState = MutableStateFlow(loadPrefs())
-    val prefsState: StateFlow<UserPreferencesState> = _prefsState.asStateFlow()
+    private val _prefsState: MutableStateFlow<UserPreferencesState>
+    val prefsState: StateFlow<UserPreferencesState>
+
+    init {
+        migrateObsoleteChecklistSelectionsIfNeeded(prefs)
+        _prefsState = MutableStateFlow(loadPrefs())
+        prefsState = _prefsState.asStateFlow()
+    }
 
     private fun loadPrefs(): UserPreferencesState {
         val checkedStr = prefs.getString("checked_indices", "") ?: ""
+        val validRange = NeuroscienceConstants.DEFAULT_CHECKLIST_ITEMS.indices
         val indices = checkedStr.split(",")
             .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in validRange }
             .toSet()
         return UserPreferencesState(
             bedtimeHour = prefs.getInt("bedtime_hour", 22),
@@ -105,7 +197,11 @@ class NeuroResetRepository(
             inAppAlarmEnabled = prefs.getBoolean("in_app_alarm_enabled", true),
             pinCode = prefs.getString("pin_code", "") ?: "",
             checkedChecklistIndices = indices,
-            dynamicPatchChecked = prefs.getBoolean("dynamic_patch_checked", false)
+            dynamicPatchChecked = prefs.getBoolean("dynamic_patch_checked", false),
+            checklistSchemaVersion = prefs.getInt(
+                CHECKLIST_PREFS_VERSION_KEY,
+                CURRENT_CHECKLIST_PREFS_VERSION
+            )
         )
     }
 
@@ -177,5 +273,43 @@ class NeuroResetRepository(
             .putBoolean("dynamic_patch_checked", false)
             .apply()
         _prefsState.value = loadPrefs()
+    }
+
+    companion object {
+        const val CHECKLIST_PREFS_VERSION_KEY = "checklist_schema_version"
+        const val CURRENT_CHECKLIST_PREFS_VERSION = 2
+
+        /**
+         * Resets only the obsolete checklist selections once when upgrading from version 1 to version 2,
+         * while preserving bedtime, PIN, sound, and vibration preferences.
+         */
+        internal fun migrateObsoleteChecklistSelectionsIfNeeded(prefs: SharedPreferences) {
+            val savedVersion = prefs.getInt(CHECKLIST_PREFS_VERSION_KEY, 1)
+            if (savedVersion < CURRENT_CHECKLIST_PREFS_VERSION) {
+                prefs.edit()
+                    .putString("checked_indices", "")
+                    .putBoolean("dynamic_patch_checked", false)
+                    .putInt(CHECKLIST_PREFS_VERSION_KEY, CURRENT_CHECKLIST_PREFS_VERSION)
+                    .apply()
+            }
+        }
+
+        /**
+         * Pure helper for unit testing the one-time checklist selection migration without Android SharedPreferences.
+         */
+        internal fun migrateUserPreferencesStateIfNeeded(
+            state: UserPreferencesState,
+            savedSchemaVersion: Int
+        ): UserPreferencesState {
+            return if (savedSchemaVersion < CURRENT_CHECKLIST_PREFS_VERSION) {
+                state.copy(
+                    checkedChecklistIndices = emptySet(),
+                    dynamicPatchChecked = false,
+                    checklistSchemaVersion = CURRENT_CHECKLIST_PREFS_VERSION
+                )
+            } else {
+                state.copy(checklistSchemaVersion = savedSchemaVersion)
+            }
+        }
     }
 }

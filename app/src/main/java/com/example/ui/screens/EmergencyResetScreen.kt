@@ -109,21 +109,21 @@ fun EmergencyResetScreen(
                         .padding(18.dp)
                 ) {
                     Text(
-                        text = "EMERGENCY HALF-SLEEP / URGE INTERRUPT",
+                        text = "CALM NIGHTTIME RESET",
                         style = MaterialTheme.typography.labelSmall,
                         color = WarmAmber,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Autopilot Loop Interrupt",
+                        text = "Calm Breathing & Wakeful Reset",
                         style = MaterialTheme.typography.headlineMedium,
                         color = NightTextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Ultra-dim warm amber glow • Large touch targets for instant half-sleep logical cortex activation.",
+                        text = "Ultra-dim warm amber glow • Large touch targets for calm nighttime breathing or a brief sit-up break.",
                         style = MaterialTheme.typography.bodySmall,
                         color = NightTextSecondary
                     )
@@ -264,8 +264,8 @@ private fun PhysiologicalSighVisualizerCard(
     val circleScale = remember { Animatable(0.45f) }
 
     val phaseInstruction = when {
-        isCompleted -> "3 Cycles Complete — Vagus nerve & heart rate slowed down."
-        !isRunning -> "Tap Start below for 3 guided Physiological Sigh cycles."
+        isCompleted -> "3 Cycles Complete — Take a calm moment before resting."
+        !isRunning -> "Tap Start below for 3 guided breathing cycles."
         currentPhaseIndex == 1 -> "Naak se lambi saans lein..."
         currentPhaseIndex == 2 -> "...ek chhoti saans aur upar se!"
         currentPhaseIndex == 3 -> "Munh se dheere-dheere chhodein..."
@@ -541,7 +541,7 @@ private fun PhysiologicalSighVisualizerCard(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(
-                        text = "Urge abhi bhi bachi hai? -> Start 2-Min Sit-Up Timer",
+                        text = "Want a brief posture break? -> Start 2-Min Sit-Up Timer",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -621,9 +621,9 @@ private fun TwoMinuteSitUpTimerCard(
     val formattedTime = String.format("%02d:%02d", minutes, seconds)
 
     val steps = listOf(
-        "1. Bistar par uthkar baith jayein" to "Letne ki position todte hi half-sleep trance (ardhnidra) turant toot jaata hai.",
-        "2. Do ghoont paani piyein" to "Swallowing reflex vagus nerve ko stimulate karta hai aur urge loop ko override karta hai.",
-        "3. Karwat badalkar haath upar rakhein" to "Dono haath takiye ke upar rakhein aur dusri taraf karwat badalkar shanti se let jayein."
+        "1. Sit up comfortably in bed" to "Take a slow, steady breath and orient yourself to your room.",
+        "2. Take a small sip of water" to "If you have water nearby, take a sip and relax your shoulders.",
+        "3. Lie back down when comfortable" to "When you feel calm and ready, lie back down in a comfortable position."
     )
 
     val activeStepIndex = when {
@@ -699,7 +699,7 @@ private fun TwoMinuteSitUpTimerCard(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${remainingSeconds}s Remaining • Pre-Frontal Reboot",
+                        text = "${remainingSeconds}s Remaining • Calm Reset Break",
                         style = MaterialTheme.typography.labelMedium,
                         color = WarmAmber
                     )
@@ -779,7 +779,7 @@ private fun TwoMinuteSitUpTimerCard(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Logical brain wapas online hai. Well done — ab shanti se so jayein.",
+                            text = "2-minute reset complete. When you feel comfortable, you can rest again.",
                             style = MaterialTheme.typography.titleMedium,
                             color = NightTextPrimary,
                             fontWeight = FontWeight.Bold

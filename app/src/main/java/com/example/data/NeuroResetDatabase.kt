@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -9,21 +10,50 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import android.content.Context
 import kotlinx.coroutines.flow.Flow
 
-enum class DayStatus {
-    CLEAN_NIGHT,
-    SYSTEM_PATCH_SLIP,
-    UPCOMING
+enum class DayStatus(val displayLabel: String) {
+    ROUTINE_FOLLOWED("Routine Followed"),
+    ROUTINE_NEEDS_ADJUSTMENT("Routine Needs Adjustment"),
+    UPCOMING("No Check-in Recorded"),
+    CLEAN_NIGHT("Routine Followed"),
+    SYSTEM_PATCH_SLIP("Routine Needs Adjustment");
+
+    fun normalized(): DayStatus = when (this) {
+        ROUTINE_FOLLOWED, CLEAN_NIGHT -> ROUTINE_FOLLOWED
+        ROUTINE_NEEDS_ADJUSTMENT, SYSTEM_PATCH_SLIP -> ROUTINE_NEEDS_ADJUSTMENT
+        UPCOMING -> UPCOMING
+    }
+
+    companion object {
+        fun fromStoredStatus(rawStatus: String?): DayStatus {
+            return when (rawStatus?.trim()?.uppercase()) {
+                "ROUTINE_FOLLOWED", "CLEAN_NIGHT" -> ROUTINE_FOLLOWED
+                "ROUTINE_NEEDS_ADJUSTMENT", "SYSTEM_PATCH_SLIP" -> ROUTINE_NEEDS_ADJUSTMENT
+                else -> UPCOMING
+            }
+        }
+
+        fun toDisplayLabel(rawStatus: String?): String {
+            return fromStoredStatus(rawStatus).displayLabel
+        }
+
+        fun isRoutineFollowed(rawStatus: String?): Boolean {
+            return fromStoredStatus(rawStatus) == ROUTINE_FOLLOWED
+        }
+
+        fun isRoutineNeedsAdjustment(rawStatus: String?): Boolean {
+            return fromStoredStatus(rawStatus) == ROUTINE_NEEDS_ADJUSTMENT
+        }
+    }
 }
 
 @Entity(tableName = "daily_logs")
 data class DailyLogEntity(
     @PrimaryKey val dayNumber: Int, // 1 to 21
-    val status: String, // "CLEAN_NIGHT" or "SYSTEM_PATCH_SLIP"
+    val status: String, // Supports legacy "CLEAN_NIGHT"/"SYSTEM_PATCH_SLIP" and neutral "ROUTINE_FOLLOWED"/"ROUTINE_NEEDS_ADJUSTMENT"
     val dateString: String, // e.g., "27 Nov 2026"
-    val rootCauseTagsCsv: String, // Comma-separated root cause tags if slip
+    val rootCauseTagsCsv: String, // Comma-separated optional context observations
     val timestamp: Long = System.currentTimeMillis()
 )
 

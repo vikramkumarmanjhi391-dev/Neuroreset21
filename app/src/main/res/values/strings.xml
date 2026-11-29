@@ -1,22 +1,22 @@
 <resources>
     <string name="app_name">NeuroReset 21</string>
-    <string name="app_subtitle">Sleep &amp; Habit Rewiring Companion</string>
+    <string name="app_subtitle">Sleep Routine &amp; Self-Tracking Companion</string>
     <string name="tab_home">Home</string>
     <string name="tab_night_protocol">Night Protocol</string>
     <string name="tab_reset">Reset</string>
     <string name="tab_log_settings">Log &amp; Settings</string>
     <string name="pin_lock_title">Privacy PIN Lock</string>
     <string name="pin_lock_subtitle">Enter 4-digit PIN to access NeuroReset 21</string>
-    <string name="phase_1_title">Phase 1 (Days 1–7): Autopilot Todna</string>
-    <string name="phase_1_focus">Focus: Zero-miss physical friction &amp; 2-Minute Sit-Up Rule.</string>
-    <string name="phase_2_title">Phase 2 (Days 8–14): Extinction Burst Shield</string>
-    <string name="phase_2_badge">Tez urge aana normal hai — yeh purane synapse ke kamzor padne ka saboot hai.</string>
-    <string name="phase_3_title">Phase 3 (Days 15–21): Naya Pathway Lock</string>
-    <string name="phase_3_focus">Focus: Reinforcing calm deep sleep &amp; synaptic pruning.</string>
-    <string name="synaptic_pruning_meter">Visual Synaptic Pruning Meter</string>
-    <string name="old_pathway_traffic">Old Pathway Traffic</string>
-    <string name="new_calm_pathway">New Calm Pathway</string>
-    <string name="btn_emergency_urge_reset">Emergency Urge Reset</string>
-    <string name="btn_start_night_protocol">Start Night Protocol</string>
-    <string name="zero_guilt_message">Zero Guilt Rule: Guilt se Cortisol badhta hai. Ek slip aapki purani synaptic pruning ko zero nahi karti — bas ek technician ki tarah bug fix karein.</string>
+    <string name="phase_1_title">Days 1–7: Notice Your Routine</string>
+    <string name="phase_1_focus">Focus: Observe current sleep habits and establish a realistic bedtime.</string>
+    <string name="phase_2_title">Days 8–14: Try Small Adjustments</string>
+    <string name="phase_2_focus">Focus: Notice which simple routine changes feel helpful.</string>
+    <string name="phase_3_title">Days 15–21: Continue What Helps</string>
+    <string name="phase_3_focus">Focus: Build a practical routine that can continue beyond the 21-day program.</string>
+    <string name="routine_checkin_summary">MY ROUTINE CHECK-IN SUMMARY</string>
+    <string name="routine_followed">Routine Followed</string>
+    <string name="routine_needs_adjustment">Routine Needs Adjustment</string>
+    <string name="btn_calm_breathing_reset">Calm Breathing Reset</string>
+    <string name="btn_review_tonight_routine">Review Tonight\'s Routine</string>
+    <string name="support_disclaimer">NeuroReset is a personal routine and self-tracking companion. It does not diagnose or treat medical or sleep conditions, measure brain changes, or guarantee a particular outcome. If sleep-related experiences happen repeatedly, cause distress, or disrupt sleep, consider discussing them with a trusted adult and a qualified healthcare professional.</string>
 </resources>
