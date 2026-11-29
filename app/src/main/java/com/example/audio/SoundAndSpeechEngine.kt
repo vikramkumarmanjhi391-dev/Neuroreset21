@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.math.PI
 import kotlin.math.exp
@@ -58,6 +59,11 @@ sealed class HindiTtsState {
 sealed class UtteranceOutcome {
     object Completed : UtteranceOutcome()
     data class Failed(val reason: String) : UtteranceOutcome()
+}
+
+enum class SpeechSessionType {
+    PREVIEW,
+    REHEARSAL
 }
 
 data class TtsVoiceDescriptor(
@@ -176,9 +182,21 @@ private class AndroidTtsEngineAdapter(private val tts: TextToSpeech) : TtsEngine
     override fun shutdown() = tts.shutdown()
 }
 
+private class ActiveSpeechSession(
+    val sessionId: Long,
+    val type: SpeechSessionType,
+    val onCancelled: () -> Unit
+) {
+    var job: Job? = null
+    @Volatile
+    var currentUtteranceId: String? = null
+    val terminalNotified = AtomicBoolean(false)
+}
+
 class SoundAndSpeechEngine(
     context: Context?,
-    autoInit: Boolean = true
+    autoInit: Boolean = true,
+    private val safetyTimeoutMs: Long = 45_000L
 ) {
 
     private val appContext: Context? = context?.applicationContext
@@ -192,13 +210,29 @@ class SoundAndSpeechEngine(
     private val _hindiTtsState = MutableStateFlow<HindiTtsState>(HindiTtsState.Initializing)
     val hindiTtsState: StateFlow<HindiTtsState> = _hindiTtsState.asStateFlow()
 
-    private var activeSpeechJob: Job? = null
+    // Single-Active-Session Controller State
+    private val sessionCounter = AtomicLong(0L)
+    @Volatile
+    private var activeSession: ActiveSpeechSession? = null
 
     init {
         if (autoInit && appContext != null) {
             initTtsOnce()
             createNotificationChannel()
         }
+    }
+
+    internal fun getActiveSessionIdForTest(): Long? = activeSession?.sessionId
+
+    internal fun getActiveSessionTypeForTest(): SpeechSessionType? = activeSession?.type
+
+    private fun isCurrentSession(sessionId: Long): Boolean {
+        return activeSession?.sessionId == sessionId
+    }
+
+    private fun isCurrentUtterance(sessionId: Long, utteranceId: String): Boolean {
+        val current = activeSession ?: return false
+        return current.sessionId == sessionId && current.currentUtteranceId == utteranceId
     }
 
     private fun initTtsOnce() {
@@ -292,7 +326,7 @@ class SoundAndSpeechEngine(
                 null
             }
             val currentIsHindi = currentEngineVoice?.locale?.language?.equals("hi", ignoreCase = true) == true
-            val verifiedName = if (currentIsHindi) currentEngineVoice?.name else null
+            val verifiedName = if (currentIsHindi) currentEngineVoice.name else null
 
             isHindiTtsReady = true
             _hindiTtsState.value = HindiTtsState.Ready(
@@ -345,7 +379,8 @@ class SoundAndSpeechEngine(
             } catch (_: Exception) {
                 null
             }
-            val fallbackIsHindi = fallbackActiveVoice?.locale?.language?.equals("hi", ignoreCase = true) == true &&
+            val fallbackIsHindi = fallbackActiveVoice != null &&
+                fallbackActiveVoice.locale?.language?.equals("hi", ignoreCase = true) == true &&
                 !fallbackActiveVoice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
 
             if (!fallbackIsHindi) {
@@ -356,7 +391,7 @@ class SoundAndSpeechEngine(
                 return
             }
 
-            val fallbackStatus = if (fallbackActiveVoice!!.isNetworkConnectionRequired) {
+            val fallbackStatus = if (fallbackActiveVoice.isNetworkConnectionRequired) {
                 VoiceNetworkStatus.NETWORK_REQUIRED
             } else {
                 VoiceNetworkStatus.OFFLINE_CONFIRMED
@@ -522,14 +557,58 @@ class SoundAndSpeechEngine(
     }
 
     /**
-     * Speaks a single Hindi utterance on the main thread and awaits completion via
-     * suspendCancellableCoroutine + UtteranceCallbacks with a sensible safety timeout.
+     * Centralized session cleanup:
+     * - Invalidates the active session reference first so its cancellation handler knows it is no longer active
+     *   and never stops a newly created replacement session.
+     * - Stops the TTS engine once for the invalidated session.
+     * - Cancels the invalidated session's job and invokes its onCancelled callback if it hadn't finished yet.
      */
-    private suspend fun speakUtteranceAndAwait(
+    private fun invalidateAndStopSession(targetSessionId: Long? = null) {
+        val current = activeSession ?: return
+        if (targetSessionId != null && current.sessionId != targetSessionId) {
+            return
+        }
+        activeSession = null
+        current.currentUtteranceId = null
+
+        // Stop the previous TTS utterance safely before any replacement session starts speaking
+        stopSpeechEngineOnly()
+
+        current.job?.cancel()
+        current.job = null
+
+        if (current.terminalNotified.compareAndSet(false, true)) {
+            current.onCancelled()
+        }
+    }
+
+    private fun clearFinishedSession(sessionId: Long, stopEngine: Boolean) {
+        val current = activeSession ?: return
+        if (current.sessionId != sessionId) return
+        activeSession = null
+        current.currentUtteranceId = null
+        current.job = null
+        if (stopEngine) {
+            stopSpeechEngineOnly()
+        }
+    }
+
+    /**
+     * Speaks a single Hindi utterance on the main thread for a specific sessionId and awaits completion via
+     * suspendCancellableCoroutine + UtteranceCallbacks with a sensible safety timeout.
+     * Verifies setUtteranceCallbacks() returns TextToSpeech.SUCCESS before calling speak().
+     * Strictly ignores stale callbacks from previous sessions or non-matching utterances.
+     */
+    internal suspend fun speakUtteranceAndAwait(
+        sessionId: Long,
         text: String,
         utteranceId: String,
-        safetyTimeoutMs: Long = 45_000L
+        safetyTimeoutMs: Long = this.safetyTimeoutMs
     ): UtteranceOutcome = withContext(Dispatchers.Main.immediate) {
+        if (!isCurrentSession(sessionId)) {
+            return@withContext UtteranceOutcome.Failed("Session was superseded.")
+        }
+
         val engine = ttsAdapter
         if (!isHindiTtsReady || engine == null) {
             return@withContext UtteranceOutcome.Failed(
@@ -537,25 +616,29 @@ class SoundAndSpeechEngine(
             )
         }
 
+        activeSession?.takeIf { it.sessionId == sessionId }?.currentUtteranceId = utteranceId
+
         val outcome = withTimeoutOrNull(safetyTimeoutMs) {
             suspendCancellableCoroutine<UtteranceOutcome> { continuation ->
                 val completed = AtomicBoolean(false)
 
                 val callbacks = object : UtteranceCallbacks {
-                    override fun onStart(id: String) {
-                        // Speech started for utterance
+                    override fun onStart(utteranceId: String) {
+                        if (!isCurrentUtterance(sessionId, utteranceId)) return
                     }
 
-                    override fun onDone(id: String) {
-                        if (id == utteranceId && completed.compareAndSet(false, true)) {
+                    override fun onDone(utteranceId: String) {
+                        if (!isCurrentUtterance(sessionId, utteranceId)) return
+                        if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(UtteranceOutcome.Completed)
                             }
                         }
                     }
 
-                    override fun onError(id: String, errorCode: Int?) {
-                        if (id == utteranceId && completed.compareAndSet(false, true)) {
+                    override fun onError(utteranceId: String, errorCode: Int?) {
+                        if (!isCurrentUtterance(sessionId, utteranceId)) return
+                        if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(
                                     UtteranceOutcome.Failed(
@@ -566,8 +649,9 @@ class SoundAndSpeechEngine(
                         }
                     }
 
-                    override fun onStop(id: String, interrupted: Boolean) {
-                        if (id == utteranceId && completed.compareAndSet(false, true)) {
+                    override fun onStop(utteranceId: String, interrupted: Boolean) {
+                        if (!isCurrentUtterance(sessionId, utteranceId)) return
+                        if (completed.compareAndSet(false, true)) {
                             if (continuation.isActive) {
                                 continuation.resume(
                                     UtteranceOutcome.Failed("Hindi voice playback stopped.")
@@ -577,12 +661,29 @@ class SoundAndSpeechEngine(
                     }
                 }
 
-                engine.setUtteranceCallbacks(callbacks)
+                // Verify TTS callback registration BEFORE calling speak()
+                val callbackRegResult = try {
+                    engine.setUtteranceCallbacks(callbacks)
+                } catch (_: Exception) {
+                    TextToSpeech.ERROR
+                }
+
+                if (callbackRegResult != TextToSpeech.SUCCESS) {
+                    if (completed.compareAndSet(false, true) && continuation.isActive) {
+                        continuation.resume(
+                            UtteranceOutcome.Failed(
+                                "Failed to register Hindi voice progress callbacks. Please check Android Text-to-Speech settings."
+                            )
+                        )
+                    }
+                    return@suspendCancellableCoroutine
+                }
 
                 continuation.invokeOnCancellation {
-                    try {
-                        engine.stop()
-                    } catch (_: Exception) {
+                    // Only stop the TTS engine if THIS session & utterance are still the active one.
+                    // If a newer session already replaced activeSession, do NOT call engine.stop()!
+                    if (isCurrentUtterance(sessionId, utteranceId)) {
+                        stopSpeechEngineOnly()
                     }
                 }
 
@@ -603,9 +704,9 @@ class SoundAndSpeechEngine(
         }
 
         if (outcome == null) {
-            try {
-                engine.stop()
-            } catch (_: Exception) {
+            // Safety timeout expired: clean up only if this session is still active
+            if (isCurrentSession(sessionId)) {
+                stopSpeechEngineOnly()
             }
             UtteranceOutcome.Failed(
                 "Hindi voice playback timed out. Please verify Hindi voice data in Android Text-to-Speech settings."
@@ -643,17 +744,19 @@ class SoundAndSpeechEngine(
 
     /**
      * Plays a single Hindi voice preview using the exact same configured Hindi voice as the main rehearsal.
-     * Prevents overlapping sessions and stops any previous speech safely.
+     * Fully invalidates any previous session before starting and guards all callbacks with sessionId.
      */
     fun playHindiVoicePreview(
         previewText: String = HINDI_PREVIEW_TEXT,
         soundEnabled: Boolean = true,
+        safetyTimeoutMs: Long = this.safetyTimeoutMs,
         onNotice: (String) -> Unit = {},
         onSuccess: (String) -> Unit = {},
         onError: (String) -> Unit = {},
         onCancelled: () -> Unit = {}
     ) {
-        stopGuidedRehearsal()
+        // 1. Fully invalidate and stop any previous active session first
+        invalidateAndStopSession()
 
         if (!soundEnabled) {
             onError("Sound is disabled in Settings. Enable sound to test Hindi voice guidance.")
@@ -665,34 +768,62 @@ class SoundAndSpeechEngine(
             return
         }
 
-        activeSpeechJob = mainScope.launch {
+        val sessionId = sessionCounter.incrementAndGet()
+        val session = ActiveSpeechSession(
+            sessionId = sessionId,
+            type = SpeechSessionType.PREVIEW,
+            onCancelled = onCancelled
+        )
+        activeSession = session
+
+        session.job = mainScope.launch {
             try {
+                if (!isCurrentSession(sessionId)) return@launch
+
                 val currentState = _hindiTtsState.value as? HindiTtsState.Ready
                 val startNotice = currentState?.infoMessage ?: "Testing Hindi voice guidance..."
                 onNotice(startNotice)
 
-                val utteranceId = "hindi_preview_${UUID.randomUUID()}"
-                when (val result = speakUtteranceAndAwait(previewText, utteranceId)) {
+                val utteranceId = "session_${sessionId}_preview_${UUID.randomUUID()}"
+                val result = speakUtteranceAndAwait(
+                    sessionId = sessionId,
+                    text = previewText,
+                    utteranceId = utteranceId,
+                    safetyTimeoutMs = safetyTimeoutMs
+                )
+
+                if (!isCurrentSession(sessionId)) return@launch
+
+                when (result) {
                     is UtteranceOutcome.Completed -> {
-                        val msg = when (currentState?.networkStatus) {
-                            VoiceNetworkStatus.NETWORK_REQUIRED ->
-                                "Hindi voice preview completed (Network voice active — internet required)."
-                            VoiceNetworkStatus.UNKNOWN ->
-                                "Hindi voice preview completed (Offline status not verified)."
-                            else ->
-                                "Hindi voice preview completed clearly."
+                        if (session.terminalNotified.compareAndSet(false, true)) {
+                            clearFinishedSession(sessionId, stopEngine = false)
+                            val msg = when (currentState?.networkStatus) {
+                                VoiceNetworkStatus.NETWORK_REQUIRED ->
+                                    "Hindi voice preview completed (Network voice active — internet required)."
+                                VoiceNetworkStatus.UNKNOWN ->
+                                    "Hindi voice preview completed (Offline status not verified)."
+                                else ->
+                                    "Hindi voice preview completed clearly."
+                            }
+                            onSuccess(msg)
                         }
-                        onSuccess(msg)
                     }
 
                     is UtteranceOutcome.Failed -> {
-                        stopSpeechEngineOnly()
-                        onError(result.reason)
+                        if (session.terminalNotified.compareAndSet(false, true)) {
+                            clearFinishedSession(sessionId, stopEngine = true)
+                            onError(result.reason)
+                        }
                     }
                 }
             } catch (e: CancellationException) {
-                stopSpeechEngineOnly()
-                onCancelled()
+                if (isCurrentSession(sessionId)) {
+                    clearFinishedSession(sessionId, stopEngine = true)
+                    if (session.terminalNotified.compareAndSet(false, true)) {
+                        onCancelled()
+                    }
+                }
                 throw e
             }
         }
@@ -701,14 +832,15 @@ class SoundAndSpeechEngine(
     /**
      * Plays the 3-Minute Guided Mental Rehearsal Script paragraph by paragraph with natural pauses,
      * opening and closing with a soft 432Hz/528Hz chime.
-     * Separates informational notices (onNotice) from fatal playback errors (onError) so that
-     * network/unverified voice notices never prematurely stop active rehearsal playback.
+     * Uses unique session and utterance IDs so stale callbacks or cancellations from a previous session
+     * can never interrupt or mutate a newer session.
      */
     fun startGuidedRehearsal(
         paragraphs: List<String>,
         soundEnabled: Boolean,
         chimeDelayMs: Long = 1200L,
         paragraphPauseMs: Long = 1800L,
+        safetyTimeoutMs: Long = this.safetyTimeoutMs,
         onParagraphChange: (Int) -> Unit,
         onProgressUpdate: (Float) -> Unit,
         onNotice: (String) -> Unit = {},
@@ -716,7 +848,8 @@ class SoundAndSpeechEngine(
         onCancelled: () -> Unit = {},
         onComplete: () -> Unit
     ) {
-        stopGuidedRehearsal()
+        // 1. Fully invalidate and stop any previous active session first
+        invalidateAndStopSession()
 
         if (!soundEnabled) {
             onError("Sound is disabled in Settings. Enable sound to play Hindi Voice Guidance.")
@@ -728,48 +861,82 @@ class SoundAndSpeechEngine(
             return
         }
 
-        activeSpeechJob = mainScope.launch {
-            val readyState = _hindiTtsState.value as? HindiTtsState.Ready
-            readyState?.infoMessage?.let { notice ->
-                // Informational notice ONLY — does NOT stop rehearsal playback
-                onNotice(notice)
-            }
+        val sessionId = sessionCounter.incrementAndGet()
+        val session = ActiveSpeechSession(
+            sessionId = sessionId,
+            type = SpeechSessionType.REHEARSAL,
+            onCancelled = onCancelled
+        )
+        activeSession = session
 
+        session.job = mainScope.launch {
             try {
+                if (!isCurrentSession(sessionId)) return@launch
+
+                val readyState = _hindiTtsState.value as? HindiTtsState.Ready
+                readyState?.infoMessage?.let { notice ->
+                    if (isCurrentSession(sessionId)) {
+                        // Informational notice ONLY — does NOT stop rehearsal playback
+                        onNotice(notice)
+                    }
+                }
+
                 playSoftChime(frequencyHz = 432.0, durationMs = 1100, enabled = true)
                 if (chimeDelayMs > 0) delay(chimeDelayMs)
 
                 val totalParagraphs = paragraphs.size.coerceAtLeast(1)
                 for (index in paragraphs.indices) {
+                    if (!isCurrentSession(sessionId)) return@launch
+
                     onParagraphChange(index)
                     onProgressUpdate(index.toFloat() / totalParagraphs.toFloat())
                     val text = paragraphs[index]
-                    val utteranceId = "rehearsal_utt_${index}_${UUID.randomUUID()}"
+                    val utteranceId = "session_${sessionId}_rehearsal_utt_${index}_${UUID.randomUUID()}"
 
-                    when (val outcome = speakUtteranceAndAwait(text, utteranceId)) {
+                    val outcome = speakUtteranceAndAwait(
+                        sessionId = sessionId,
+                        text = text,
+                        utteranceId = utteranceId,
+                        safetyTimeoutMs = safetyTimeoutMs
+                    )
+
+                    if (!isCurrentSession(sessionId)) return@launch
+
+                    when (outcome) {
                         is UtteranceOutcome.Completed -> {
                             onProgressUpdate((index + 0.75f) / totalParagraphs.toFloat())
-                            // Natural paragraph pause before continuing to next paragraph
                             if (index < paragraphs.lastIndex && paragraphPauseMs > 0) {
                                 delay(paragraphPauseMs)
                             }
                         }
 
                         is UtteranceOutcome.Failed -> {
-                            stopSpeechEngineOnly()
-                            onError(outcome.reason)
+                            if (session.terminalNotified.compareAndSet(false, true)) {
+                                clearFinishedSession(sessionId, stopEngine = true)
+                                onError(outcome.reason)
+                            }
                             return@launch
                         }
                     }
                 }
 
+                if (!isCurrentSession(sessionId)) return@launch
+
                 onProgressUpdate(1f)
                 playSoftChime(frequencyHz = 528.0, durationMs = 1300, enabled = true)
                 if (chimeDelayMs > 0) delay(chimeDelayMs)
-                onComplete()
+
+                if (isCurrentSession(sessionId) && session.terminalNotified.compareAndSet(false, true)) {
+                    clearFinishedSession(sessionId, stopEngine = false)
+                    onComplete()
+                }
             } catch (e: CancellationException) {
-                stopSpeechEngineOnly()
-                onCancelled()
+                if (isCurrentSession(sessionId)) {
+                    clearFinishedSession(sessionId, stopEngine = true)
+                    if (session.terminalNotified.compareAndSet(false, true)) {
+                        onCancelled()
+                    }
+                }
                 throw e
             }
         }
@@ -783,10 +950,7 @@ class SoundAndSpeechEngine(
     }
 
     fun stopGuidedRehearsal() {
-        val jobToCancel = activeSpeechJob
-        activeSpeechJob = null
-        jobToCancel?.cancel()
-        stopSpeechEngineOnly()
+        invalidateAndStopSession()
     }
 
     private fun createNotificationChannel() {
@@ -822,10 +986,8 @@ class SoundAndSpeechEngine(
     }
 
     fun shutdown() {
-        activeSpeechJob?.cancel()
-        activeSpeechJob = null
+        invalidateAndStopSession()
         try {
-            ttsAdapter?.stop()
             ttsAdapter?.shutdown()
         } catch (_: Exception) {
         }

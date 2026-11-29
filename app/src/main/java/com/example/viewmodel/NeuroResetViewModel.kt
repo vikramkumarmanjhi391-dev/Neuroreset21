@@ -279,6 +279,7 @@ class NeuroResetViewModel(
     }
 
     val hindiTtsState = soundEngine.hindiTtsState
+    private var activeUiPlaybackToken = 0L
 
     fun toggleRehearsalPlayback() {
         if (_isRehearsalPlaying.value) {
@@ -289,10 +290,8 @@ class NeuroResetViewModel(
     }
 
     fun startRehearsalPlayback(enableDimMode: Boolean = false) {
-        // Stop any running preview before starting rehearsal
-        soundEngine.stopGuidedRehearsal()
+        val token = ++activeUiPlaybackToken
         _isPreviewPlaying.value = false
-
         if (enableDimMode) {
             _isDimScreenMode.value = true
         }
@@ -304,33 +303,52 @@ class NeuroResetViewModel(
             paragraphs = NeuroscienceConstants.REHEARSAL_PARAGRAPHS,
             soundEnabled = uiState.value.prefs.soundEnabled,
             onParagraphChange = { index ->
-                _currentRehearsalParagraph.value = index
+                if (activeUiPlaybackToken == token) {
+                    _currentRehearsalParagraph.value = index
+                }
             },
             onProgressUpdate = { progress ->
-                _rehearsalProgress.value = progress
+                if (activeUiPlaybackToken == token) {
+                    _rehearsalProgress.value = progress
+                }
             },
             onNotice = { noticeMessage ->
-                // Informational notice (e.g., network voice notice) must NOT set _isRehearsalPlaying to false
-                showBanner(noticeMessage)
+                if (activeUiPlaybackToken == token) {
+                    // Informational notice must NOT set _isRehearsalPlaying to false
+                    showBanner(noticeMessage)
+                }
             },
             onError = { errorMessage ->
-                _isRehearsalPlaying.value = false
-                showBanner(errorMessage)
+                if (activeUiPlaybackToken == token) {
+                    _isRehearsalPlaying.value = false
+                    _currentRehearsalParagraph.value = 0
+                    _rehearsalProgress.value = 0f
+                    showBanner(errorMessage)
+                }
             },
             onCancelled = {
-                _isRehearsalPlaying.value = false
+                if (activeUiPlaybackToken == token) {
+                    _isRehearsalPlaying.value = false
+                    _currentRehearsalParagraph.value = 0
+                    _rehearsalProgress.value = 0f
+                }
             },
             onComplete = {
-                _isRehearsalPlaying.value = false
-                _rehearsalProgress.value = 1f
+                if (activeUiPlaybackToken == token) {
+                    _isRehearsalPlaying.value = false
+                    _rehearsalProgress.value = 1f
+                }
             }
         )
     }
 
     fun stopRehearsalPlayback() {
+        ++activeUiPlaybackToken
         soundEngine.stopGuidedRehearsal()
         _isRehearsalPlaying.value = false
         _isPreviewPlaying.value = false
+        _currentRehearsalParagraph.value = 0
+        _rehearsalProgress.value = 0f
     }
 
     fun testHindiVoicePreview() {
@@ -339,27 +357,36 @@ class NeuroResetViewModel(
             showBanner("Hindi voice preview stopped.")
             return
         }
-        // Stop any running rehearsal before starting preview
-        soundEngine.stopGuidedRehearsal()
+        val token = ++activeUiPlaybackToken
         _isRehearsalPlaying.value = false
+        _currentRehearsalParagraph.value = 0
+        _rehearsalProgress.value = 0f
         _isPreviewPlaying.value = true
 
         soundEngine.playHindiVoicePreview(
             soundEnabled = uiState.value.prefs.soundEnabled,
             onNotice = { noticeMsg ->
-                // Keep _isPreviewPlaying = true while preview speaks
-                showBanner(noticeMsg)
+                if (activeUiPlaybackToken == token) {
+                    // Keep _isPreviewPlaying = true while preview speaks
+                    showBanner(noticeMsg)
+                }
             },
             onSuccess = { successMsg ->
-                _isPreviewPlaying.value = false
-                showBanner(successMsg)
+                if (activeUiPlaybackToken == token) {
+                    _isPreviewPlaying.value = false
+                    showBanner(successMsg)
+                }
             },
             onError = { errorMsg ->
-                _isPreviewPlaying.value = false
-                showBanner(errorMsg)
+                if (activeUiPlaybackToken == token) {
+                    _isPreviewPlaying.value = false
+                    showBanner(errorMsg)
+                }
             },
             onCancelled = {
-                _isPreviewPlaying.value = false
+                if (activeUiPlaybackToken == token) {
+                    _isPreviewPlaying.value = false
+                }
             }
         )
     }
