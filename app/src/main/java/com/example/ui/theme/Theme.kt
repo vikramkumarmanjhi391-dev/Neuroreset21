@@ -21,7 +21,9 @@ private val NeuroResetDarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSlateElevated,
     onSurfaceVariant = NightTextSecondary,
     outline = DarkSlateBorder,
-    outlineVariant = DarkSlateBorder
+    outlineVariant = DarkSlateBorder,
+    error = NeuroResetTokens.Colors.Error,
+    onError = OledBackground
 )
 
 @Composable
